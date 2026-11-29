@@ -188,18 +188,68 @@ export class LocationService {
       return locationRes;
     };
 
-    const getPos = (options: PositionOptions): Promise<GeolocationPosition> => {
+    const getWithWatch = (options: PositionOptions): Promise<GeolocationPosition> => {
       return new Promise((resolvePos, rejectPos) => {
-        navigator.geolocation.getCurrentPosition(resolvePos, rejectPos, options);
+        let finished = false;
+        let watchId: number | null = null;
+
+        const cleanup = () => {
+          finished = true;
+          if (watchId !== null) {
+            try { navigator.geolocation.clearWatch(watchId); } catch (_) {}
+            watchId = null;
+          }
+        };
+
+        const timer = setTimeout(() => {
+          if (!finished) {
+            cleanup();
+            rejectPos(new Error('Geolocation timeout'));
+          }
+        }, (options.timeout || 15000) + 1000);
+
+        // 1. Try getCurrentPosition
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!finished && pos && pos.coords) {
+              clearTimeout(timer);
+              cleanup();
+              resolvePos(pos);
+            }
+          },
+          (err) => {
+            console.warn('getCurrentPosition error in driver robust geolocation:', err);
+          },
+          options
+        );
+
+        // 2. Concurrently watchPosition to grab Android cached or native fix immediately
+        try {
+          watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              if (!finished && pos && pos.coords && (pos.coords.latitude !== 0 || pos.coords.longitude !== 0)) {
+                clearTimeout(timer);
+                cleanup();
+                resolvePos(pos);
+              }
+            },
+            (err) => {
+              console.warn('watchPosition error in driver robust geolocation:', err);
+            },
+            options
+          );
+        } catch (e) {
+          console.warn('Unable to register watchPosition:', e);
+        }
       });
     };
 
     let pos: GeolocationPosition | null = null;
     let lastErr: any = null;
 
-    // Stage 1: GPS High Accuracy with 5-min cache to allow instant response if recently fixed
+    // Stage 1: GPS High Accuracy with 10-min cache to allow instant response if recently fixed
     try {
-      pos = await getPos({ enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 });
+      pos = await getWithWatch({ enableHighAccuracy: true, timeout: 15000, maximumAge: 600000 });
     } catch (e1: any) {
       lastErr = e1;
       console.warn('High accuracy GPS attempt 1 failed:', e1);
@@ -208,7 +258,7 @@ export class LocationService {
     // Stage 2: Cellular/Wi-Fi or extended GPS fallback (only if not permission denied)
     if (!pos && (!lastErr || lastErr.code !== 1)) {
       try {
-        pos = await getPos({ enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+        pos = await getWithWatch({ enableHighAccuracy: false, timeout: 12000, maximumAge: 900000 });
       } catch (e2: any) {
         lastErr = e2;
         console.warn('Network location fallback attempt 2 failed:', e2);
@@ -219,12 +269,12 @@ export class LocationService {
       return await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
     }
 
-    // Check if location is actually turned off on device (code 2) or denied (code 1)
-    const isActuallyOff = lastErr && (lastErr.code === 1 || lastErr.code === 2);
+    // Only set isOff to true if the user explicitly denied permission (code 1)
+    const isActuallyOff = lastErr && lastErr.code === 1;
 
     if (isActuallyOff) {
       return {
-        address: stored?.address || 'Location Off',
+        address: stored?.address || 'Location Permission Denied',
         latitude: stored?.latitude || 0,
         longitude: stored?.longitude || 0,
         isOff: true

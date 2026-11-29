@@ -174,8 +174,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       return res;
     }).catch(() => {
       this.isDetectingLocation = false;
-      this.isLocationOff = true;
-      this.currentLocation = this.driverProfile?.city || 'Turn on Location';
+      this.currentLocation = this.driverProfile?.city || 'Detecting Location...';
       this.startLocationPolling();
       return null;
     });
