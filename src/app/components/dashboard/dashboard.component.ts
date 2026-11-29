@@ -160,7 +160,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.isDetectingLocation = false;
       if (res && res.isOff) {
         this.isLocationOff = true;
-        this.currentLocation = 'Turn on Location';
+        this.currentLocation = this.driverProfile?.city || 'Turn on Location';
         this.startLocationPolling();
       } else if (res && res.address) {
         this.isLocationOff = false;
@@ -168,14 +168,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.stopLocationPolling();
       } else {
         this.isLocationOff = false;
-        this.currentLocation = 'Nearby Location';
+        this.currentLocation = this.driverProfile?.city || 'Nearby Location';
         this.stopLocationPolling();
       }
       return res;
     }).catch(() => {
       this.isDetectingLocation = false;
       this.isLocationOff = true;
-      this.currentLocation = 'Turn on Location';
+      this.currentLocation = this.driverProfile?.city || 'Turn on Location';
       this.startLocationPolling();
       return null;
     });
@@ -187,11 +187,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.locationService.autoDetectLocation().then(res => {
         if (res && !res.isOff && res.latitude && res.longitude) {
           this.isLocationOff = false;
-          this.currentLocation = res.address || 'Nearby Location';
+          this.currentLocation = res.address || this.driverProfile?.city || 'Nearby Location';
           this.stopLocationPolling();
         }
       });
-    }, 4000);
+    }, 8000);
   }
 
   stopLocationPolling(): void {
@@ -208,6 +208,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     } else if (cordova?.plugins?.settings?.open) {
       cordova.plugins.settings.open('location');
     }
+    this.currentLocation = 'Detecting GPS...';
     this.detectCurrentLocation();
   }
 
@@ -221,6 +222,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
         const profile = (res && res.success && res.data) ? res.data : (res && res.phone ? res : null);
         if (profile) {
           this.driverProfile = profile;
+          if (profile.city && (this.currentLocation === 'Auto-detecting...' || !this.currentLocation)) {
+            this.currentLocation = profile.city;
+          }
           const status = (profile.status || '').toUpperCase();
           this.isPendingVerification = (status === 'PENDING_VERIFICATION' || status === 'DRAFT');
           this.isApproved = !this.isPendingVerification && status !== 'SUSPENDED' && status !== 'REJECTED';

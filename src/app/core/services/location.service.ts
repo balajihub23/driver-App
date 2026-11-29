@@ -67,112 +67,184 @@ export class LocationService {
     return null;
   }
 
-  autoDetectLocation(): Promise<LocationResult> {
+  private ensureCordovaReady(): Promise<void> {
     return new Promise((resolve) => {
-      const stored = this.getStoredLocation();
-      const defaultResult: LocationResult = stored || {
-        address: 'Sector 18, Gurugram',
-        latitude: 28.4595,
-        longitude: 77.0266
-      };
-
-      if (!isPlatformBrowser(this.platformId) || !('geolocation' in navigator)) {
-        resolve(defaultResult);
+      if (!isPlatformBrowser(this.platformId) || typeof window === 'undefined') {
+        resolve();
         return;
       }
+      const win = window as any;
+      if (win.cordova) {
+        if (win.cordova.isReady) {
+          resolve();
+          return;
+        }
+        const timer = setTimeout(() => resolve(), 2000);
+        document.addEventListener('deviceready', () => {
+          clearTimeout(timer);
+          resolve();
+        }, { once: true });
+        return;
+      }
+      resolve();
+    });
+  }
 
-      const reverseGeocode = async (lat: number, lng: number): Promise<LocationResult> => {
-        let address = '';
+  async autoDetectLocation(): Promise<LocationResult> {
+    await this.ensureCordovaReady();
+
+    const stored = this.getStoredLocation();
+    const defaultResult: LocationResult = stored || {
+      address: 'Sector 18, Gurugram',
+      latitude: 28.4595,
+      longitude: 77.0266
+    };
+
+    if (!isPlatformBrowser(this.platformId) || !('geolocation' in navigator)) {
+      return defaultResult;
+    }
+
+    const reverseGeocode = async (lat: number, lng: number): Promise<LocationResult> => {
+      let address = '';
+      try {
+        let mapKey = '';
         try {
-          let mapKey = '';
+          mapKey = await firstValueFrom(this.getMapKey().pipe(take(1)));
+        } catch {}
+
+        if (mapKey) {
           try {
-            mapKey = await firstValueFrom(this.getMapKey().pipe(take(1)));
-          } catch {}
-
-          if (mapKey) {
-            try {
-              const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${mapKey}`;
-              const controller = new AbortController();
-              const timer = setTimeout(() => controller.abort(), 3500);
-              const res = await fetch(geocodeUrl, { signal: controller.signal }).then(r => r.json());
-              clearTimeout(timer);
-              if (res.status === 'OK' && res.results && res.results.length > 0) {
-                const formatted = res.results[0].formatted_address;
-                const parts = formatted.split(',');
-                address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : formatted;
-              }
-            } catch (e) {
-              console.warn('Google geocode error:', e);
+            const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${mapKey}`;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3500);
+            const res = await fetch(geocodeUrl, { signal: controller.signal }).then(r => r.json());
+            clearTimeout(timer);
+            if (res.status === 'OK' && res.results && res.results.length > 0) {
+              const formatted = res.results[0].formatted_address;
+              const parts = formatted.split(',');
+              address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : formatted;
             }
+          } catch (e) {
+            console.warn('Google geocode error:', e);
           }
+        }
 
-          if (!address) {
-            try {
-              const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
-              const controller = new AbortController();
-              const timer = setTimeout(() => controller.abort(), 3500);
-              const res = await fetch(nominatimUrl, {
-                headers: { 'Accept-Language': 'en' },
-                signal: controller.signal
-              }).then(r => r.json());
-              clearTimeout(timer);
-              if (res && res.display_name) {
-                const parts = res.display_name.split(',');
-                address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : res.display_name;
+        // Fast BigDataCloud reverse geocode client API (Free, fast client API, no key required)
+        if (!address) {
+          try {
+            const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3000);
+            const bdcRes = await fetch(bdcUrl, { signal: controller.signal }).then(r => r.json());
+            clearTimeout(timer);
+            if (bdcRes) {
+              const sub = bdcRes.locality || bdcRes.city || '';
+              const state = bdcRes.principalSubdivision || '';
+              if (sub && state) {
+                address = `${sub}, ${state}`;
+              } else if (sub) {
+                address = sub;
               }
-            } catch (e) {
-              console.warn('Nominatim reverse geocode error:', e);
             }
+          } catch (e) {
+            console.warn('BigDataCloud geocode error:', e);
           }
-        } catch (e) {
-          console.warn('Reverse geocode error:', e);
         }
 
         if (!address) {
-          address = `Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`;
+          try {
+            const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3000);
+            const res = await fetch(nominatimUrl, {
+              headers: { 'Accept-Language': 'en' },
+              signal: controller.signal
+            }).then(r => r.json());
+            clearTimeout(timer);
+            if (res && res.display_name) {
+              const parts = res.display_name.split(',');
+              address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : res.display_name;
+            }
+          } catch (e) {
+            console.warn('Nominatim reverse geocode error:', e);
+          }
         }
+      } catch (e) {
+        console.warn('Reverse geocode error:', e);
+      }
 
-        const locationRes: LocationResult = {
-          address,
-          latitude: lat,
-          longitude: lng,
-          isOff: false
-        };
+      if (!address) {
+        address = `Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`;
+      }
 
-        this.saveLocationToStorage(locationRes);
-        return locationRes;
+      const locationRes: LocationResult = {
+        address,
+        latitude: lat,
+        longitude: lng,
+        isOff: false
       };
 
-      // Two-stage detection: Stage 1 = GPS High Accuracy (5s timeout)
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const res = await reverseGeocode(position.coords.latitude, position.coords.longitude);
-          resolve(res);
-        },
-        (errorStage1) => {
-          console.warn('High accuracy GPS error/timeout, trying network fallback:', errorStage1);
-          // Stage 2: Cellular/Wi-Fi Low Accuracy (6s timeout)
-          navigator.geolocation.getCurrentPosition(
-            async (pos2) => {
-              const res = await reverseGeocode(pos2.coords.latitude, pos2.coords.longitude);
-              resolve(res);
-            },
-            (errorStage2) => {
-              console.warn('Network location also failed:', errorStage2);
-              // Location is turned off on device or denied
-              resolve({
-                address: stored?.address || 'Location Off',
-                latitude: stored?.latitude || 0,
-                longitude: stored?.longitude || 0,
-                isOff: true
-              });
-            },
-            { enableHighAccuracy: false, timeout: 6000, maximumAge: 120000 }
-          );
-        },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
-      );
-    });
+      this.saveLocationToStorage(locationRes);
+      return locationRes;
+    };
+
+    const getPos = (options: PositionOptions): Promise<GeolocationPosition> => {
+      return new Promise((resolvePos, rejectPos) => {
+        navigator.geolocation.getCurrentPosition(resolvePos, rejectPos, options);
+      });
+    };
+
+    let pos: GeolocationPosition | null = null;
+    let lastErr: any = null;
+
+    // Stage 1: GPS High Accuracy with 5-min cache to allow instant response if recently fixed
+    try {
+      pos = await getPos({ enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 });
+    } catch (e1: any) {
+      lastErr = e1;
+      console.warn('High accuracy GPS attempt 1 failed:', e1);
+    }
+
+    // Stage 2: Cellular/Wi-Fi or extended GPS fallback (only if not permission denied)
+    if (!pos && (!lastErr || lastErr.code !== 1)) {
+      try {
+        pos = await getPos({ enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+      } catch (e2: any) {
+        lastErr = e2;
+        console.warn('Network location fallback attempt 2 failed:', e2);
+      }
+    }
+
+    if (pos && pos.coords) {
+      return await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+    }
+
+    // Check if location is actually turned off on device (code 2) or denied (code 1)
+    const isActuallyOff = lastErr && (lastErr.code === 1 || lastErr.code === 2);
+
+    if (isActuallyOff) {
+      return {
+        address: stored?.address || 'Location Off',
+        latitude: stored?.latitude || 0,
+        longitude: stored?.longitude || 0,
+        isOff: true
+      };
+    }
+
+    // If it was just a timeout, do not falsely report Location is Turned Off
+    if (stored && stored.latitude && stored.longitude) {
+      return {
+        ...stored,
+        isOff: false
+      };
+    }
+
+    return {
+      address: stored?.address || 'Sector 18, Gurugram',
+      latitude: stored?.latitude || 28.4595,
+      longitude: stored?.longitude || 77.0266,
+      isOff: false
+    };
   }
 
   private trackingInterval: any = null;
