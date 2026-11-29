@@ -16,7 +16,7 @@
       <span>Jobs</span>
     </a>
   } @else {
-    <a [routerLink]="isPendingVerification ? null : '/profile'" [queryParams]="{ tab: 'fleet' }" (click)="onNavClick($event, '/profile')" routerLinkActive="active" class="nav-item" [class.disabled-tab]="isPendingVerification">
+    <a [routerLink]="'/profile'" [queryParams]="{ tab: 'fleet' }" (click)="onNavClick($event, '/profile')" routerLinkActive="active" class="nav-item">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="1" y="3" width="15" height="13" rx="2"/>
         <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/>
@@ -35,7 +35,8 @@
     <span>Earnings</span>
   </a>
 
-  <a [routerLink]="isPendingVerification ? null : '/profile'" (click)="onNavClick($event, '/profile')" routerLinkActive="active" class="nav-item" [class.disabled-tab]="isPendingVerification">
+  <!-- Profile is always accessible so drivers can view details and complete RC/document uploads -->
+  <a routerLink="/profile" (click)="onNavClick($event, '/profile')" routerLinkActive="active" class="nav-item">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
       <circle cx="12" cy="7" r="4"/>
@@ -43,3 +44,6 @@
     <span>Profile</span>
   </a>
 </nav>
+
+<!-- Verification Pending Modal when clicking restricted tabs -->
+<app-verification-modal [isOpen]="showVerificationModal" [supportPhone]="supportPhone" [supportEmail]="supportEmail" (close)="showVerificationModal = false"></app-verification-modal>

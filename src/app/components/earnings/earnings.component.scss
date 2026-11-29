@@ -6,7 +6,7 @@
   h2 { font-size: 20px; font-weight: 800; color: var(--text-primary, #0F172A); margin: 0; }
 }
 
-.earnings-content { padding: 16px 16px 80px; }
+.earnings-content { padding: 16px 16px calc(80px + env(safe-area-inset-bottom, 16px)); }
 
 .stats-card {
   background-color: var(--surface, #FFFFFF);

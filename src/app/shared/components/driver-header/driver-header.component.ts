@@ -19,6 +19,7 @@ export class DriverHeaderComponent {
   @Input() isOnline: boolean = false;
   @Input() isPendingVerification: boolean = false;
   @Output() onlineToggle = new EventEmitter<boolean>();
+  @Output() locationClick = new EventEmitter<void>();
 
   notificationService = inject(NotificationService);
   themeService = inject(ThemeService);
@@ -50,6 +51,7 @@ export class DriverHeaderComponent {
     const input = event.target as HTMLInputElement;
     if (this.isPendingVerification) {
       input.checked = false;
+      this.onlineToggle.emit(true);
       return;
     }
     const checked = input.checked;

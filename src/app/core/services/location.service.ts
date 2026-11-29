@@ -1,8 +1,8 @@
 import { Injectable, inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { Observable, of, firstValueFrom } from 'rxjs';
+import { map, catchError, take } from 'rxjs/operators';
 import { PaymentService } from './payment.service';
 
 export interface LocationResult {
@@ -10,6 +10,7 @@ export interface LocationResult {
   latitude: number;
   longitude: number;
   timestamp?: number;
+  isOff?: boolean;
 }
 
 @Injectable({
@@ -80,64 +81,96 @@ export class LocationService {
         return;
       }
 
+      const reverseGeocode = async (lat: number, lng: number): Promise<LocationResult> => {
+        let address = '';
+        try {
+          let mapKey = '';
+          try {
+            mapKey = await firstValueFrom(this.getMapKey().pipe(take(1)));
+          } catch {}
+
+          if (mapKey) {
+            try {
+              const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${mapKey}`;
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 3500);
+              const res = await fetch(geocodeUrl, { signal: controller.signal }).then(r => r.json());
+              clearTimeout(timer);
+              if (res.status === 'OK' && res.results && res.results.length > 0) {
+                const formatted = res.results[0].formatted_address;
+                const parts = formatted.split(',');
+                address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : formatted;
+              }
+            } catch (e) {
+              console.warn('Google geocode error:', e);
+            }
+          }
+
+          if (!address) {
+            try {
+              const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 3500);
+              const res = await fetch(nominatimUrl, {
+                headers: { 'Accept-Language': 'en' },
+                signal: controller.signal
+              }).then(r => r.json());
+              clearTimeout(timer);
+              if (res && res.display_name) {
+                const parts = res.display_name.split(',');
+                address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : res.display_name;
+              }
+            } catch (e) {
+              console.warn('Nominatim reverse geocode error:', e);
+            }
+          }
+        } catch (e) {
+          console.warn('Reverse geocode error:', e);
+        }
+
+        if (!address) {
+          address = `Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`;
+        }
+
+        const locationRes: LocationResult = {
+          address,
+          latitude: lat,
+          longitude: lng,
+          isOff: false
+        };
+
+        this.saveLocationToStorage(locationRes);
+        return locationRes;
+      };
+
+      // Two-stage detection: Stage 1 = GPS High Accuracy (5s timeout)
       navigator.geolocation.getCurrentPosition(
         async (position) => {
-          const lat = position.coords.latitude;
-          const lng = position.coords.longitude;
-
-          this.getMapKey().subscribe(async (mapKey) => {
-            let address = '';
-
-            // Try Google Maps Geocoding API if key is present
-            if (mapKey) {
-              try {
-                const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${mapKey}`;
-                const res = await fetch(geocodeUrl).then(r => r.json());
-                if (res.status === 'OK' && res.results && res.results.length > 0) {
-                  const formatted = res.results[0].formatted_address;
-                  const parts = formatted.split(',');
-                  address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : formatted;
-                }
-              } catch (e) {
-                console.warn('Google Geocode fetch error, attempting fallback:', e);
-              }
-            }
-
-            // Fallback to OpenStreetMap Nominatim reverse geocoding if Google address not retrieved
-            if (!address) {
-              try {
-                const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
-                const res = await fetch(nominatimUrl, {
-                  headers: { 'Accept-Language': 'en' }
-                }).then(r => r.json());
-                if (res && res.display_name) {
-                  const parts = res.display_name.split(',');
-                  address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : res.display_name;
-                }
-              } catch (e) {
-                console.warn('Nominatim reverse geocode error:', e);
-              }
-            }
-
-            if (!address) {
-              address = `Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`;
-            }
-
-            const locationRes: LocationResult = {
-              address,
-              latitude: lat,
-              longitude: lng
-            };
-
-            this.saveLocationToStorage(locationRes);
-            resolve(locationRes);
-          });
+          const res = await reverseGeocode(position.coords.latitude, position.coords.longitude);
+          resolve(res);
         },
-        (error) => {
-          console.warn('Geolocation error or permission denied:', error);
-          resolve(defaultResult);
+        (errorStage1) => {
+          console.warn('High accuracy GPS error/timeout, trying network fallback:', errorStage1);
+          // Stage 2: Cellular/Wi-Fi Low Accuracy (6s timeout)
+          navigator.geolocation.getCurrentPosition(
+            async (pos2) => {
+              const res = await reverseGeocode(pos2.coords.latitude, pos2.coords.longitude);
+              resolve(res);
+            },
+            (errorStage2) => {
+              console.warn('Network location also failed:', errorStage2);
+              // Location is turned off on device or denied
+              resolve({
+                address: stored?.address || 'Location Off',
+                latitude: stored?.latitude || 0,
+                longitude: stored?.longitude || 0,
+                isOff: true
+              });
+            },
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 120000 }
+          );
         },
-        { timeout: 10000, enableHighAccuracy: true }
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
       );
     });
   }

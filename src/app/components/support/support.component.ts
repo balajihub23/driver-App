@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule, ActivatedRoute } from '@angular/router';
+import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { BottomNavigationComponent } from '../../shared/components/bottom-navigation/bottom-navigation.component';
 import { SupportService } from '../../core/services/support.service';
@@ -26,6 +26,7 @@ export class SupportComponent implements OnInit, OnDestroy {
   notificationService = inject(NotificationService);
   paymentService = inject(PaymentService);
   route = inject(ActivatedRoute);
+  router = inject(Router);
 
   supportPhone: string = '+91 98765 43210';
 
@@ -33,6 +34,14 @@ export class SupportComponent implements OnInit, OnDestroy {
   viewMode: SupportViewMode = 'LIST';
 
   @ViewChild('chatMessagesContainer') chatMessagesContainer?: ElementRef;
+
+  // Customer Chat Mode (from Jobs Screen)
+  isCustomerChat: boolean = false;
+  customerChatRecipient: { name: string; phone: string; bookingId: string } = {
+    name: 'Urban Infra Projects',
+    phone: '+91 98765 43210',
+    bookingId: '1'
+  };
 
   // FAQs Accordion State
   expandedFaqId: number | null = 1;
@@ -95,9 +104,11 @@ export class SupportComponent implements OnInit, OnDestroy {
 
     this.loadTickets();
 
-    // Check query params if navigated from a Notification Banner click
+    // Check query params if navigated from a Notification Banner click or Jobs screen
     this.routeSub = this.route.queryParams.subscribe(params => {
-      if (params['ticketId']) {
+      if (params['chat'] === 'customer') {
+        this.openCustomerChat(params['customerName'], params['customerPhone'], params['bookingId']);
+      } else if (params['ticketId']) {
         const ticketId = Number(params['ticketId']);
         this.openTargetTicket(ticketId);
       }
@@ -185,7 +196,63 @@ export class SupportComponent implements OnInit, OnDestroy {
     }
   }
 
+  openCustomerChat(customerName?: string, customerPhone?: string, bookingId?: string): void {
+    this.isCustomerChat = true;
+    this.selectedTicket = null;
+    this.viewMode = 'CHAT_THREAD';
+    this.customerChatRecipient = {
+      name: customerName || 'Urban Infra Projects',
+      phone: customerPhone || '+91 98765 43210',
+      bookingId: bookingId || '1'
+    };
+    this.chatMessages = [
+      {
+        id: 1,
+        isCard: true,
+        cardType: 'LOCATION',
+        title: 'Excavation Site - Sector 62',
+        subtitle: 'Pickup point verified by contractor',
+        actionText: 'View Map'
+      },
+      {
+        id: 2,
+        senderRole: 'DRIVER',
+        message: 'Arrived at location. Machine unloaded and ready.',
+        createdAt: '08:32 AM'
+      },
+      {
+        id: 3,
+        senderRole: 'DRIVER',
+        attachmentUrl: 'https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=600&q=80',
+        attachmentName: 'site-operation.jpg',
+        createdAt: '08:35 AM'
+      },
+      {
+        id: 4,
+        senderRole: 'CUSTOMER',
+        message: 'Great, please start the trench digging near east boundary',
+        createdAt: '08:36 AM'
+      },
+      {
+        id: 5,
+        senderRole: 'DRIVER',
+        message: 'Starting work now.',
+        createdAt: '08:37 AM'
+      }
+    ];
+    this.scrollToBottom();
+  }
+
+  onBackFromChat(): void {
+    if (this.isCustomerChat) {
+      this.router.navigate(['/jobs']);
+    } else {
+      this.viewMode = 'LIST';
+    }
+  }
+
   openTicketDetails(ticket: any): void {
+    this.isCustomerChat = false;
     this.selectedTicket = ticket;
     this.viewMode = 'CHAT_THREAD';
     this.showTicketMenu = false;
@@ -334,7 +401,8 @@ export class SupportComponent implements OnInit, OnDestroy {
   }
 
   onSendMessage(): void {
-    if ((!this.newMessageText.trim() && !this.chatAttachmentFile) || !this.selectedTicket) return;
+    if (!this.newMessageText.trim() && !this.chatAttachmentFile) return;
+    if (!this.selectedTicket && !this.isCustomerChat) return;
     
     const text = this.newMessageText.trim();
     const file = this.chatAttachmentFile;
@@ -343,6 +411,21 @@ export class SupportComponent implements OnInit, OnDestroy {
 
     this.newMessageText = '';
     this.removeChatAttachment();
+
+    if (this.isCustomerChat) {
+      const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const msgObj: any = {
+        id: Date.now(),
+        senderRole: 'DRIVER',
+        message: text,
+        createdAt: timeNow,
+        attachmentUrl: previewUrl || undefined,
+        attachmentName: fileName || undefined
+      };
+      this.chatMessages.push(msgObj);
+      this.scrollToBottom();
+      return;
+    }
 
     if (file) {
       this.documentService.uploadDocument(file, 'SUPPORT_CHAT_ATTACHMENT', 'SUPPORT_MESSAGE', this.selectedTicket.id).subscribe({

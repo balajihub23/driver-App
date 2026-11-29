@@ -14,7 +14,9 @@ import { LocationService } from '../../core/services/location.service';
 import { WebSocketService, JobOfferEvent, LifecycleSocketEvent } from '../../core/services/websocket.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { AuthService } from '../../core/services/auth.service';
+import { PaymentService } from '../../core/services/payment.service';
 import { LogoutModalComponent } from '../../shared/components/logout-modal/logout-modal.component';
+import { VerificationModalComponent } from '../../shared/components/verification-modal/verification-modal.component';
 
 @Component({
   selector: 'app-dashboard',
@@ -26,7 +28,8 @@ import { LogoutModalComponent } from '../../shared/components/logout-modal/logou
     BottomNavigationComponent,
     BookingOfferModalComponent,
     NavigationModalComponent,
-    LogoutModalComponent
+    LogoutModalComponent,
+    VerificationModalComponent
   ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
@@ -38,13 +41,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
   webSocketService = inject(WebSocketService);
   notificationService = inject(NotificationService);
   authService = inject(AuthService);
+  paymentService = inject(PaymentService);
   router = inject(Router);
   http = inject(HttpClient);
 
   hasCompletedVehicleDetails: boolean = true;
+  showVerificationModal: boolean = false;
+  supportPhone: string = '+91 98765 43210';
+  supportEmail: string = 'support@rentron.in';
 
-  goToVehicleRcUpload(): void {
+  goToVehicleRcUpload(event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
     this.router.navigate(['/profile'], { queryParams: { tab: 'vehicles', action: 'upload_rc' } });
+  }
+
+  openVerificationPendingModal(): void {
+    this.showVerificationModal = true;
+  }
+
+  closeVerificationModal(): void {
+    this.showVerificationModal = false;
   }
 
   showLogoutModal: boolean = false;
@@ -78,6 +97,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   isApproved: boolean = false;
   isPendingVerification: boolean = false;
+  isLocationOff: boolean = false;
+  isDetectingLocation: boolean = false;
+  private locationCheckInterval: any = null;
 
   recentJobs: any[] = [];
   activeJob: any = null;
@@ -119,17 +141,78 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.loadEarnings();
     this.loadJobs();
     this.initWebSocketOffers();
+    this.loadSupportSettings();
+  }
+
+  loadSupportSettings(): void {
+    this.paymentService.getBookingSettings().subscribe({
+      next: (res) => {
+        if (res?.data?.supportPhone) this.supportPhone = res.data.supportPhone;
+        if (res?.data?.supportEmail) this.supportEmail = res.data.supportEmail;
+      },
+      error: () => {}
+    });
   }
 
   detectCurrentLocation(): Promise<any> {
+    this.isDetectingLocation = true;
     return this.locationService.autoDetectLocation().then(res => {
-      if (res && res.address) {
+      this.isDetectingLocation = false;
+      if (res && res.isOff) {
+        this.isLocationOff = true;
+        this.currentLocation = 'Turn on Location';
+        this.startLocationPolling();
+      } else if (res && res.address) {
+        this.isLocationOff = false;
         this.currentLocation = res.address;
+        this.stopLocationPolling();
       } else {
+        this.isLocationOff = false;
         this.currentLocation = 'Nearby Location';
+        this.stopLocationPolling();
       }
       return res;
+    }).catch(() => {
+      this.isDetectingLocation = false;
+      this.isLocationOff = true;
+      this.currentLocation = 'Turn on Location';
+      this.startLocationPolling();
+      return null;
     });
+  }
+
+  startLocationPolling(): void {
+    if (this.locationCheckInterval) return;
+    this.locationCheckInterval = setInterval(() => {
+      this.locationService.autoDetectLocation().then(res => {
+        if (res && !res.isOff && res.latitude && res.longitude) {
+          this.isLocationOff = false;
+          this.currentLocation = res.address || 'Nearby Location';
+          this.stopLocationPolling();
+        }
+      });
+    }, 4000);
+  }
+
+  stopLocationPolling(): void {
+    if (this.locationCheckInterval) {
+      clearInterval(this.locationCheckInterval);
+      this.locationCheckInterval = null;
+    }
+  }
+
+  retryLocation(): void {
+    const cordova = (window as any)?.cordova;
+    if (cordova?.plugins?.diagnostic?.switchToLocationSettings) {
+      cordova.plugins.diagnostic.switchToLocationSettings();
+    } else if (cordova?.plugins?.settings?.open) {
+      cordova.plugins.settings.open('location');
+    }
+    this.detectCurrentLocation();
+  }
+
+  onLocationHeaderClick(): void {
+    this.retryLocation();
   }
 
   loadProfile(): void {
@@ -253,7 +336,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
   onToggleOnlineStatus(online: boolean): void {
     if (this.isPendingVerification && online) {
       this.isOnline = false;
-      alert('Your account is under verification. You can go online once your documents are approved.');
+      this.showVerificationModal = true;
+      return;
+    }
+
+    if (online && this.isLocationOff) {
+      this.isOnline = false;
+      this.retryLocation();
+      alert('Please turn on your device GPS / Location before going online.');
       return;
     }
 
@@ -485,6 +575,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopLocationPolling();
     if (this.wsSubscription) {
       this.wsSubscription.unsubscribe();
     }

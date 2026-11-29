@@ -27,10 +27,22 @@
 .back-btn {
   background: none;
   border: none;
-  font-size: 22px;
+  font-size: 20px;
   color: #111827;
   cursor: pointer;
   padding: 4px 8px 4px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+
+  svg {
+    stroke: currentColor;
+  }
+
+  &:hover, &:active {
+    color: #eab308;
+  }
 }
 
 .error-alert {

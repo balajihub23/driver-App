@@ -61,12 +61,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         }));
       }
 
-      if (error.status === 503 || error.status === 0) {
-        if (typeof window !== 'undefined' && !router.url.includes('/service-error')) {
-          router.navigate(['/service-error'], { queryParams: { code: '503', title: 'Service Down', message: 'Rentron backend service is currently offline or unreachable.' } });
-        }
-      }
-
+      // Do not navigate to /service-error on status 0 (mobile WebView app-switch/pause or network jitter)
+      // or transient 503 errors, as this forcibly kicks the driver out of their current screen.
       return throwError(() => error);
     })
   );

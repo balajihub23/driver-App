@@ -240,14 +240,39 @@ export class JobsComponent implements OnInit, OnDestroy {
     }
   }
 
+  getDisplayBookingId(job: any): string {
+    if (!job) return 'RENTRON-01';
+    const num = String(job.bookingNumber || '');
+    if (num.startsWith('RENTRON-')) return num;
+    const id = job.id || 1;
+    return `RENTRON-${id < 10 ? '0' + id : id}`;
+  }
+
+  getCustomerName(): string {
+    return this.selectedJob?.customerName || this.selectedJob?.bookedByName || 'Urban Infra Projects';
+  }
+
+  getCustomerPhone(): string {
+    return this.selectedJob?.customerPhone || this.selectedJob?.bookedPhone || this.selectedJob?.phone || '+91 98765 43210';
+  }
+
   onCallCustomer(): void {
-    const phone = this.selectedJob?.customerPhone || '+919876543210';
-    window.location.href = `tel:${phone}`;
+    const phone = this.getCustomerPhone();
+    window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
   }
 
   onMessageCustomer(): void {
-    const phone = this.selectedJob?.customerPhone || '+919876543210';
-    window.location.href = `sms:${phone}`;
+    const custName = this.getCustomerName();
+    const custPhone = this.getCustomerPhone();
+    const bId = this.selectedJob?.id || 1;
+    this.router.navigate(['/support'], {
+      queryParams: {
+        chat: 'customer',
+        bookingId: bId,
+        customerName: custName,
+        customerPhone: custPhone
+      }
+    });
   }
 
   startJobTimer(): void {

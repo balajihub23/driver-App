@@ -255,20 +255,50 @@
     </main>
   }
 
-  <!-- ==================== VIEWMODE 4: TICKET CHAT THREAD (MATCHING SCREENSHOT 2) ==================== -->
-  @if (viewMode === 'CHAT_THREAD' && selectedTicket) {
-    <header class="sub-header chat-header">
-      <button class="btn-back" (click)="viewMode = 'LIST'">‹</button>
-      <h2 class="chat-header-title">{{ selectedTicket.subject || ('Payout Issue - #' + (selectedTicket.ticketNumber || selectedTicket.id)) }}</h2>
-      <button class="btn-menu-dots" (click)="showTicketMenu = !showTicketMenu">⋮</button>
-
-      <!-- 3-Dots Dropdown Menu -->
-      @if (showTicketMenu) {
-        <div class="dropdown-menu">
-          <button (click)="onReopenTicket()">🔄 Re-Open Ticket</button>
+  <!-- ==================== VIEWMODE 4: CHAT THREAD (SUPPORT TICKET OR CUSTOMER CHAT) ==================== -->
+  @if (viewMode === 'CHAT_THREAD' && (selectedTicket || isCustomerChat)) {
+    @if (isCustomerChat) {
+      <header class="sub-header customer-chat-header">
+        <button class="btn-back" (click)="onBackFromChat()" title="Back to Jobs">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
+        </button>
+        <div class="header-user-profile">
+          <div class="user-avatar-wrap">
+            <div class="avatar-circle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </div>
+            <span class="user-online-dot"></span>
+          </div>
+          <div class="user-info-text">
+            <h3 class="user-name">{{ customerChatRecipient.name }}</h3>
+            <span class="online-indicator"><span class="dot-green">●</span> Online</span>
+          </div>
         </div>
-      }
-    </header>
+        <a [href]="'tel:' + customerChatRecipient.phone" class="btn-header-call" title="Call Customer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+          </svg>
+        </a>
+      </header>
+    } @else {
+      <header class="sub-header chat-header">
+        <button class="btn-back" (click)="viewMode = 'LIST'">‹</button>
+        <h2 class="chat-header-title">{{ selectedTicket.subject || ('Payout Issue - #' + (selectedTicket.ticketNumber || selectedTicket.id)) }}</h2>
+        <button class="btn-menu-dots" (click)="showTicketMenu = !showTicketMenu">⋮</button>
+
+        <!-- 3-Dots Dropdown Menu -->
+        @if (showTicketMenu) {
+          <div class="dropdown-menu">
+            <button (click)="onReopenTicket()">🔄 Re-Open Ticket</button>
+          </div>
+        }
+      </header>
+    }
 
     <main class="chat-thread-container animate-fade-in" #chatMessagesContainer>
       <!-- Date Banner -->
@@ -292,7 +322,7 @@
               <button class="card-action-link">{{ msg.actionText || 'View Map' }}</button>
             </div>
           } @else {
-            <!-- Message Bubble (Driver / Support) -->
+            <!-- Message Bubble (Driver / Customer / Support) -->
             <div 
               class="msg-bubble-wrapper" 
               [class.msg-driver]="msg.senderRole === 'DRIVER'" 
@@ -325,15 +355,15 @@
       </div>
 
       <!-- Reopen Notice Banner if ticket is RESOLVED or CLOSED -->
-      @if (selectedTicket.status === 'RESOLVED' || selectedTicket.status === 'CLOSED') {
+      @if (!isCustomerChat && selectedTicket && (selectedTicket.status === 'RESOLVED' || selectedTicket.status === 'CLOSED')) {
         <div class="reopen-notice-bar">
           <p>You can't make a conversation until re-open the ticket</p>
           <button class="btn-reopen-pill" (click)="onReopenTicket()">Re-Open</button>
         </div>
       }
 
-      <!-- Bottom Chat Bar Matching Screenshot 2 -->
-      @if (selectedTicket.status !== 'CLOSED' && selectedTicket.status !== 'RESOLVED') {
+      <!-- Bottom Chat Bar Matching Screenshot 2 & 3 -->
+      @if (isCustomerChat || (selectedTicket && selectedTicket.status !== 'CLOSED' && selectedTicket.status !== 'RESOLVED')) {
         <div class="chat-input-wrapper-fixed">
           
           <!-- Attachment Preview Chip if file selected in chat -->

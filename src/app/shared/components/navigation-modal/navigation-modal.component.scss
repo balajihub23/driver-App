@@ -232,32 +232,56 @@
 
     .btn-arrived-flag {
       flex: 1.4;
-      padding: 14px;
+      height: 42px;
+      padding: 0 16px;
       background: #facc15;
       color: #1e293b;
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 700;
       border: none;
-      border-radius: 24px;
+      border-radius: 12px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 2px 8px rgba(250, 204, 21, 0.3);
+      transition: all 0.15s ease;
 
-      &:hover {
+      svg {
+        width: 17px;
+        height: 17px;
+      }
+
+      &:hover, &:active {
         background: #eab308;
       }
     }
 
     .btn-call-dark {
       flex: 1;
-      padding: 14px;
+      height: 42px;
+      padding: 0 16px;
       background: #1e293b;
       color: #ffffff;
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 700;
-      border: none;
-      border-radius: 24px;
+      border: 1px solid #334155;
+      border-radius: 12px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      transition: all 0.15s ease;
 
-      &:hover {
+      svg {
+        width: 17px;
+        height: 17px;
+      }
+
+      &:hover, &:active {
         background: #0f172a;
       }
     }

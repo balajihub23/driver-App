@@ -1,0 +1,86 @@
+<div class="verification-overlay animate-fade-in" *ngIf="isOpen" (click)="onClose()">
+  <div class="verification-card" (click)="$event.stopPropagation()">
+    
+    <!-- Status Icon Badge -->
+    <div class="badge-icon-wrapper">
+      <div class="icon-pulse-ring"></div>
+      <div class="icon-circle">
+        <span class="hourglass-icon">⏳</span>
+      </div>
+    </div>
+
+    <!-- Title & Description -->
+    <h3 class="verification-title">Account Verification Pending</h3>
+    <p class="verification-description">
+      Your driver partner profile is currently under review by our admin team. Once approved, you can switch online and begin receiving equipment &amp; ride requests.
+    </p>
+
+    <!-- Support Contact Box -->
+    <div class="support-card">
+      <div class="support-card-header">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 21 12c0 1.259-.196 2.472-.559 3.612m-15.686-8.2A11.953 11.953 0 0 0 3 12c0 1.259.196 2.472.559 3.612"/>
+        </svg>
+        <span class="support-header-text">Contact Rentron Partner Support</span>
+      </div>
+
+      <!-- Phone Contact Row -->
+      <div class="contact-row" *ngIf="supportPhone">
+        <div class="contact-left">
+          <div class="contact-icon phone-bg">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+          </div>
+          <div class="contact-info">
+            <span class="contact-lbl">Helpline Number</span>
+            <strong class="contact-val">{{ supportPhone }}</strong>
+          </div>
+        </div>
+        <button type="button" class="btn-call-action" (click)="callSupport()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+          <span>Call Now</span>
+        </button>
+      </div>
+
+      <!-- Email Contact Row -->
+      <div class="contact-row" *ngIf="supportEmail">
+        <div class="contact-left">
+          <div class="contact-icon email-bg">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+              <polyline points="22,6 12,13 2,6"/>
+            </svg>
+          </div>
+          <div class="contact-info">
+            <span class="contact-lbl">Email Support</span>
+            <strong class="contact-val">{{ supportEmail }}</strong>
+          </div>
+        </div>
+        <button type="button" class="btn-email-action" (click)="emailSupport()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+            <polyline points="22,6 12,13 2,6"/>
+          </svg>
+          <span>Email</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Action Buttons -->
+    <div class="modal-actions">
+      <button type="button" class="btn-primary-action" (click)="onGoToDocuments()">
+        <span>Fill RC &amp; Upload Docs</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/>
+        </svg>
+      </button>
+      <button type="button" class="btn-secondary-close" (click)="onClose()">
+        Close
+      </button>
+    </div>
+
+  </div>
+</div>

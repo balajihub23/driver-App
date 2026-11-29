@@ -443,7 +443,11 @@ export class ProfileComponent implements OnInit {
                 this.openVehicleDocumentUpload('RC');
               }
             } else {
-              this.currentView = 'ADD_VEHICLE_FORM';
+              if (params['action'] === 'upload_rc') {
+                this.openVehicleDocumentUpload('RC');
+              } else {
+                this.currentView = 'ADD_VEHICLE_FORM';
+              }
             }
           }, 350);
         }
