@@ -15,7 +15,7 @@
           <div class="notif-body">
             <div class="notif-title-row">
               <h4>{{ n.title }}</h4>
-              <span class="time">Just now</span>
+              <span class="time">{{ getRelativeTime(n.createdAt || n.timestamp || n.sentAt) }}</span>
             </div>
             <p>{{ n.message }}</p>
           </div>
@@ -33,5 +33,4 @@
     </div>
   </main>
 
-  <app-bottom-navigation></app-bottom-navigation>
 </div>

@@ -1,4 +1,4 @@
-import { Component, Output, EventEmitter, inject, OnInit, OnDestroy, PLATFORM_ID } from '@angular/core';
+import { Component, Output, EventEmitter, inject, OnInit, OnDestroy, PLATFORM_ID, ChangeDetectorRef } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -33,6 +33,7 @@ export class AuthComponent implements OnInit, OnDestroy {
   otpDigits: string[] = ['', '', '', '', '', ''];
   loading: boolean = false;
   errorMessage: string = '';
+  private cdr = inject(ChangeDetectorRef);
   resendTimer: number = 30;
   private timerInterval: any = null;
 
@@ -134,10 +135,13 @@ export class AuthComponent implements OnInit, OnDestroy {
     this.clearTimer();
     this.resendTimer = 30;
     this.timerInterval = setInterval(() => {
-      this.resendTimer--;
+      if (this.resendTimer > 0) {
+        this.resendTimer--;
+      }
       if (this.resendTimer <= 0) {
         this.clearTimer();
       }
+      this.cdr.detectChanges();
     }, 1000);
   }
 

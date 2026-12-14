@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, PLATFORM_ID } from '@angular/core';
+import { Component, OnInit, inject, PLATFORM_ID, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
@@ -20,6 +20,9 @@ import { LanguageManagerService, GlobalAutoTranslateService, SupportedLanguage, 
 export type ProfileSubView =
   | 'MAIN'
   | 'PERSONAL_INFO'
+  | 'PROFILE_PHOTO'
+  | 'BANK_DETAILS'
+  | 'ADD_BANK_DETAILS'
   | 'EDIT_PERSONAL_INFO'
   | 'MY_DOCUMENTS'
   | 'DOCUMENT_DETAIL'
@@ -1640,7 +1643,12 @@ export class ProfileComponent implements OnInit {
     this.documentService.getDocumentsForEntity('DRIVER', driverId).subscribe({
       next: (res) => {
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const vehicleDocTypes = ['RC', 'VEHICLE_RC', 'INSURANCE', 'VEHICLE_INSURANCE', 'PHOTO', 'VEHICLE_PHOTO', 'AGREEMENT', 'PERMIT', 'FITNESS'];
           res.data.forEach((doc: any) => {
+            const docTypeUpper = (doc.documentType || '').toUpperCase();
+            if (vehicleDocTypes.some(vt => docTypeUpper.includes(vt))) {
+              return; // Do not display vehicle-related documents under My Documents
+            }
             const matchIndex = this.documentsList.findIndex(
               d => this.isSameDocType(d.docTypeKey, doc.documentType)
             );
@@ -1728,13 +1736,227 @@ export class ProfileComponent implements OnInit {
     }
   }
 
+  pendingProfilePhotoFile: File | null = null;
+  pendingProfilePhotoPreview: string = '';
+  isUploadingProfilePhoto: boolean = false;
+
+  openProfilePhotoScreen(): void {
+    this.pendingProfilePhotoFile = null;
+    this.pendingProfilePhotoPreview = '';
+    this.navigateTo('PROFILE_PHOTO');
+  }
+
+  onProfilePhotoFileChange(event: any): void {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    this.pendingProfilePhotoFile = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.pendingProfilePhotoPreview = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  submitProfilePhoto(): void {
+    if (!this.pendingProfilePhotoFile || this.isUploadingProfilePhoto) return;
+    this.isUploadingProfilePhoto = true;
+    const driverId = this.driverProfile?.id || 1;
+    this.documentService.uploadDocument(this.pendingProfilePhotoFile, 'PHOTO', 'DRIVER', driverId).subscribe({
+      next: (res) => {
+        this.isUploadingProfilePhoto = false;
+        if (res.success && res.data) {
+          const downloadUrl = this.documentService.downloadUrl(res.data.id);
+          this.editForm.profilePhotoUrl = downloadUrl;
+          this.driverService.updateProfile({ ...this.editForm, profilePhotoUrl: downloadUrl }).subscribe({
+            next: (uRes) => {
+              if (uRes.success) this.driverProfile = uRes.data;
+            }
+          });
+          this.navigateTo('MAIN');
+        }
+      },
+      error: () => {
+        this.isUploadingProfilePhoto = false;
+      }
+    });
+  }
+
+  bankSearchQuery: string = '';
+
+  get filteredBankOptions(): string[] {
+    const q = (this.bankSearchQuery || '').trim().toLowerCase();
+    if (!q) return this.bankNameOptions;
+    return this.bankNameOptions.filter(b => b.toLowerCase().includes(q));
+  }
+
+  showBankDropdown: boolean = false;
+  bankAccounts: any[] = [];
+  openBankMenuId: number | null = null;
+  isSubmittingBank: boolean = false;
+  bankFormError: string = '';
+  bankForm = {
+    bankName: 'HDFC Bank',
+    accountHolderName: '',
+    accountNumberMasked: '',
+    ifscCode: '',
+    upiId: '',
+    isPrimary: false
+  };
+  bankNameOptions = [
+    'HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank',
+    'Kotak Mahindra Bank', 'Punjab National Bank', 'Bank of Baroda',
+    'Canara Bank', 'UPI Account', 'Other Bank'
+  ];
+
+  openBankDetails(): void {
+    this.openBankMenuId = null;
+    this.loadBankAccounts();
+    this.navigateTo('BANK_DETAILS');
+  }
+
+  loadBankAccounts(): void {
+    this.driverService.getBankAccounts().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          this.bankAccounts = res.data;
+        }
+      }
+    });
+  }
+
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    this.openBankMenuId = null;
+    this.showBankDropdown = false;
+  }
+
+  toggleBankDropdown(event: Event): void {
+    event.stopPropagation();
+    this.showBankDropdown = !this.showBankDropdown;
+  }
+
+  selectBankOption(bank: string, event: Event): void {
+    event.stopPropagation();
+    this.bankForm.bankName = bank;
+    this.showBankDropdown = false;
+  }
+
+  toggleBankMenu(id: number, event: Event): void {
+    event.stopPropagation();
+    this.openBankMenuId = this.openBankMenuId === id ? null : id;
+  }
+
+  setPrimaryBank(id: number): void {
+    this.openBankMenuId = null;
+    this.driverService.setPrimaryBankAccount(id).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.bankAccounts = this.bankAccounts.map(acc => ({
+            ...acc,
+            isPrimary: acc.id === id
+          }));
+          this.loadBankAccounts();
+        }
+      }
+    });
+  }
+
+  removeBank(id: number): void {
+    this.openBankMenuId = null;
+    if (confirm('Are you sure you want to remove this bank account?')) {
+      this.driverService.deleteBankAccount(id).subscribe({
+        next: (res) => {
+          if (res.success) {
+            this.loadBankAccounts();
+          }
+        }
+      });
+    }
+  }
+
+  onSaveBankDetails(): void {
+    this.bankFormError = '';
+    if (!this.bankForm.accountHolderName || (!this.bankForm.accountNumberMasked && !this.bankForm.upiId)) {
+      this.bankFormError = 'Please enter account holder name and account number or UPI ID.';
+      return;
+    }
+    this.isSubmittingBank = true;
+    const payload = {
+      ...this.bankForm,
+      status: 'PENDING_APPROVAL'
+    };
+    this.driverService.saveBankAccount(payload).subscribe({
+      next: (res) => {
+        this.isSubmittingBank = false;
+        if (res.success) {
+          this.bankForm = {
+            bankName: 'HDFC Bank',
+            accountHolderName: '',
+            accountNumberMasked: '',
+            ifscCode: '',
+            upiId: '',
+            isPrimary: false
+          };
+          this.loadBankAccounts();
+          this.navigateTo('BANK_DETAILS');
+        } else {
+          this.bankFormError = res.message || 'Failed to add bank details.';
+        }
+      },
+      error: (err) => {
+        this.isSubmittingBank = false;
+        this.bankFormError = err?.error?.message || 'Failed to add bank details.';
+      }
+    });
+  }
+
+  emailError: string = '';
+  profileFormError: string = '';
+
+  validateEmail(): boolean {
+    const email = (this.editForm.email || '').trim();
+    if (!email) {
+      this.emailError = 'Email address is required.';
+      return false;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      this.emailError = 'Please enter a valid email address (e.g., name@example.com).';
+      return false;
+    }
+    this.emailError = '';
+    return true;
+  }
+
   onSaveProfile(): void {
-    this.driverService.updateProfile(this.editForm).subscribe({
+    this.profileFormError = '';
+    if (!this.validateEmail()) {
+      return;
+    }
+    if (!this.editForm.dob) {
+      this.profileFormError = 'Please select your Date of Birth.';
+      return;
+    }
+    if (!this.editForm.gender) {
+      this.profileFormError = 'Please select your Gender.';
+      return;
+    }
+
+    const payload = {
+      ...this.editForm,
+      fullName: this.driverProfile?.fullName || this.editForm.fullName,
+      phone: this.driverProfile?.phone || this.editForm.phone
+    };
+
+    this.driverService.updateProfile(payload).subscribe({
       next: (res) => {
         if (res.success) {
           this.driverProfile = res.data;
           this.navigateTo('PERSONAL_INFO');
         }
+      },
+      error: (err) => {
+        this.profileFormError = err?.error?.message || 'Failed to update profile.';
       }
     });
   }

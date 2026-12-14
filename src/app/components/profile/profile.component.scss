@@ -2520,3 +2520,235 @@
     }
   }
 }
+
+/* ==================== PERSONAL INFO & BANK DETAILS ENHANCEMENTS ==================== */
+.readonly-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  .readonly-input {
+    background-color: #f8fafc !important;
+    color: #475569 !important;
+    padding-right: 38px !important;
+    cursor: not-allowed;
+  }
+
+  .lock-icon {
+    position: absolute;
+    right: 12px;
+    width: 16px;
+    height: 16px;
+    color: #94a3b8;
+    pointer-events: none;
+  }
+}
+
+.input-error {
+  border-color: #ef4444 !important;
+}
+
+.field-error-msg {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #dc2626;
+  font-weight: 500;
+}
+
+.bank-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bank-account-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+
+  .bank-card-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    .bank-icon-circle {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: #f1f5f9;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .bank-card-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+
+      strong {
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+
+      .bank-sub-status {
+        font-size: 12px;
+        color: #64748b;
+
+        &.pending_approval, &.pending {
+          color: #d97706;
+          font-weight: 600;
+        }
+
+        &.rejected {
+          color: #dc2626;
+          font-weight: 600;
+        }
+      }
+    }
+  }
+
+  .bank-card-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .primary-pill {
+      background: #dcfce7;
+      color: #15803d;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.4px;
+    }
+
+    .bank-menu-wrap {
+      position: relative;
+
+      .bank-dots-btn {
+        background: none;
+        border: none;
+        font-size: 18px;
+        color: #64748b;
+        cursor: pointer;
+        padding: 4px 6px;
+      }
+
+      .bank-dropdown-menu {
+        position: absolute;
+        right: 0;
+        top: 28px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+        min-width: 140px;
+        z-index: 50;
+        overflow: hidden;
+
+        .dropdown-item {
+          width: 100%;
+          text-align: left;
+          padding: 10px 14px;
+          border: none;
+          background: transparent;
+          font-size: 13px;
+          font-weight: 600;
+          color: #0f172a;
+          cursor: pointer;
+
+          &:hover {
+            background: #f8fafc;
+          }
+
+          &.danger {
+            color: #dc2626;
+          }
+        }
+      }
+    }
+  }
+}
+
+.fixed-bottom-cta {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #e2e8f0;
+  z-index: 20;
+}
+
+.bank-custom-select {
+  position: relative;
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  box-sizing: border-box;
+
+  .bank-select-arrow {
+    color: #64748b;
+    font-size: 14px;
+  }
+
+  .bank-select-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 100;
+
+    .bank-select-option {
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+
+      &:last-child {
+        border-bottom: none;
+      }
+
+      &:hover, &.selected {
+        background: #fefce8;
+        font-weight: 700;
+      }
+
+      .opt-check {
+        color: #ca8a04;
+        font-weight: 800;
+      }
+    }
+  }
+}

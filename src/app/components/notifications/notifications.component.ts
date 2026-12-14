@@ -7,7 +7,7 @@ import { NotificationService } from '../../core/services/notification.service';
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [CommonModule, RouterModule, BottomNavigationComponent],
+  imports: [CommonModule, RouterModule],
   templateUrl: './notifications.component.html',
   styleUrl: './notifications.component.scss'
 })
@@ -34,6 +34,28 @@ export class NotificationsComponent implements OnInit {
         this.notifications = [];
       }
     });
+  }
+
+  getRelativeTime(timestamp: string | Date | undefined): string {
+    if (!timestamp) return 'Just now';
+    const date = new Date(timestamp);
+    if (isNaN(date.getTime())) return 'Just now';
+    const diffMs = Date.now() - date.getTime();
+    if (diffMs < 0) return 'Just now';
+
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return 'Just now';
+
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return diffMin === 1 ? '1 minute ago' : `${diffMin} minutes ago`;
+
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return diffHours === 1 ? '1 hour ago' : `${diffHours} hours ago`;
+
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 30) return diffDays === 1 ? '1 day ago' : `${diffDays} days ago`;
+
+    return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   getNotificationIcon(type: string): string {

@@ -15,7 +15,7 @@ export type SupportViewMode = 'LIST' | 'RAISE_TICKET' | 'TICKET_CONFIRMATION' | 
 @Component({
   selector: 'app-support',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, BottomNavigationComponent],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './support.component.html',
   styleUrl: './support.component.scss'
 })

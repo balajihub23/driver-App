@@ -160,7 +160,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.isDetectingLocation = false;
       if (res && res.isOff) {
         this.isLocationOff = true;
-        this.currentLocation = this.driverProfile?.city || 'Turn on Location';
+        this.currentLocation = 'Turn on Location';
         this.startLocationPolling();
       } else if (res && res.address) {
         this.isLocationOff = false;
@@ -168,7 +168,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.stopLocationPolling();
       } else {
         this.isLocationOff = false;
-        this.currentLocation = this.driverProfile?.city || 'Nearby Location';
+        this.currentLocation = 'Detecting Location...';
         this.stopLocationPolling();
       }
       return res;
@@ -227,7 +227,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           const status = (profile.status || '').toUpperCase();
           this.isPendingVerification = (status === 'PENDING_VERIFICATION' || status === 'DRAFT');
           this.isApproved = !this.isPendingVerification && status !== 'SUSPENDED' && status !== 'REJECTED';
-          this.isOnline = profile.isOnline ?? false;
+          this.isOnline = profile.isOnline ?? profile.online ?? (profile.availabilityStatus === 'ONLINE');
 
           // Register device push token with backend
           if (profile.userId) {
@@ -427,8 +427,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
             if (this.isOfferDismissed(bId)) return false;
             if (o.offeredAt) {
               const offeredTime = new Date(o.offeredAt).getTime();
-              // Don't show offers older than 45 seconds
-              if (now - offeredTime > 45000) return false;
+              // Don't show stale offers older than 5 minutes
+              if (!isNaN(offeredTime) && (now - offeredTime > 300000)) return false;
             }
             return true;
           });

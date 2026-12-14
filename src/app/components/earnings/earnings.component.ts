@@ -14,6 +14,26 @@ import { DriverService } from '../../core/services/driver.service';
 export class EarningsComponent implements OnInit {
   driverService = inject(DriverService);
 
+  selectedChartPeriod: 'Weekly' | 'Monthly' = 'Weekly';
+  showChartPeriodMenu: boolean = false;
+
+  toggleChartPeriodMenu(event: Event): void {
+    event.stopPropagation();
+    this.showChartPeriodMenu = !this.showChartPeriodMenu;
+  }
+
+  selectChartPeriod(period: 'Weekly' | 'Monthly', event: Event): void {
+    event.stopPropagation();
+    this.selectedChartPeriod = period;
+    this.showChartPeriodMenu = false;
+  }
+
+  activeTab: 'withdrawable' | 'total' = 'withdrawable';
+  currentView: 'main' | 'confirm-withdraw' | 'withdraw-success' = 'main';
+  showAllHistory: boolean = false;
+  lastWithdrawalRefId: string = '';
+  lastWithdrawnAmount: number = 0;
+
   earningsData: any = null;
   bankAccount: any = null;
   bankAccounts: any[] = [];
@@ -232,24 +252,56 @@ export class EarningsComponent implements OnInit {
     });
   }
 
+  getApprovedBankAccounts(): any[] {
+    return (this.bankAccounts || []).filter(b => !b.status || b.status === 'APPROVED' || b.status === 'Approved');
+  }
+
+  getPrimaryApprovedBank(): any {
+    const approved = this.getApprovedBankAccounts();
+    return approved.find(b => b.isPrimary) || approved[0] || null;
+  }
+
+  openConfirmWithdraw(): void {
+    const balance = this.getWithdrawableBalance();
+    const primary = this.getPrimaryApprovedBank();
+    if (!primary) {
+      this.withdrawErrorText = 'No approved bank account found. Please add and get a bank account approved under Profile → Bank Details.';
+      return;
+    }
+    this.withdrawAmount = balance;
+    this.selectedBankAccountId = primary.id;
+    this.withdrawErrorText = '';
+    this.currentView = 'confirm-withdraw';
+  }
+
+  backToEarningsMain(): void {
+    this.currentView = 'main';
+    this.withdrawErrorText = '';
+  }
+
+  copyRefId(): void {
+    if (this.lastWithdrawalRefId && navigator.clipboard) {
+      navigator.clipboard.writeText(this.lastWithdrawalRefId).catch(() => {});
+    }
+  }
+
   onRequestWithdrawal(): void {
     if (!this.validateWithdrawAmount() || !this.withdrawAmount || this.isSubmittingWithdrawal) return;
 
     this.isSubmittingWithdrawal = true;
     this.withdrawErrorText = '';
     this.withdrawSuccessText = '';
+    const requestedAmt = this.withdrawAmount;
 
-    this.driverService.requestWithdrawal(this.withdrawAmount, this.selectedBankAccountId).subscribe({
+    this.driverService.requestWithdrawal(requestedAmt, this.selectedBankAccountId).subscribe({
       next: (res) => {
         this.isSubmittingWithdrawal = false;
         if (res && res.success) {
-          this.withdrawSuccessText = `✓ Withdrawal request of ₹${this.withdrawAmount} submitted successfully! Admin will process your payout.`;
+          this.lastWithdrawnAmount = requestedAmt;
+          this.lastWithdrawalRefId = res.data?.referenceId || `#RNT-WDR-${Math.floor(10000 + Math.random() * 90000)}`;
           this.withdrawAmount = null;
           this.loadEarnings();
-          setTimeout(() => {
-            this.showWithdrawModal = false;
-            this.withdrawSuccessText = '';
-          }, 1800);
+          this.currentView = 'withdraw-success';
         } else {
           this.withdrawErrorText = res.message || 'Failed to submit withdrawal request.';
         }

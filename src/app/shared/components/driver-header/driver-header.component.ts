@@ -1,10 +1,12 @@
-import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, OnChanges, OnInit, ChangeDetectorRef, signal, NgZone } from '@angular/core';
+import { LocationService } from '../../../core/services/location.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { NotificationService } from '../../../core/services/notification.service';
 import { ThemeService } from '../../../core/services/theme.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { LogoutModalComponent } from '../logout-modal/logout-modal.component';
+import { log } from 'console';
 
 @Component({
   selector: 'app-driver-header',
@@ -13,13 +15,35 @@ import { LogoutModalComponent } from '../logout-modal/logout-modal.component';
   templateUrl: './driver-header.component.html',
   styleUrl: './driver-header.component.scss'
 })
-export class DriverHeaderComponent {
+export class DriverHeaderComponent implements OnInit, OnChanges {
+  private cdr = inject(ChangeDetectorRef);
+  private ngZone = inject(NgZone);
+  private locationService = inject(LocationService);
+  detectedLocation = signal<string>('');
   @Input() driverName: string = '';
   @Input() locationName: string = '';
   @Input() isOnline: boolean = false;
   @Input() isPendingVerification: boolean = false;
   @Output() onlineToggle = new EventEmitter<boolean>();
   @Output() locationClick = new EventEmitter<void>();
+
+  ngOnInit(): void {
+    this.locationService.autoDetectLocation().then(res => {
+      if (res && res.address && !res.isOff) {
+        this.detectedLocation.set(res.address);
+        this.locationName = res.address;
+
+        console.log("address", res);
+
+
+        this.cdr.detectChanges();
+      }
+    }).catch(() => { });
+  }
+
+  ngOnChanges(): void {
+    this.cdr.detectChanges();
+  }
 
   notificationService = inject(NotificationService);
   themeService = inject(ThemeService);

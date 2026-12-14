@@ -37,6 +37,11 @@
   flex: 1;
   text-align: center;
   padding: 4px 0;
+
+  svg {
+    display: block;
+    margin: 0 auto;
+  }
   
   &.active {
     color: var(--primary);
@@ -55,4 +60,11 @@
   &:active svg {
     transform: scale(0.92);
   }
+}
+
+.nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
 }

@@ -681,6 +681,6 @@ html, body {
 .bottom-nav,
 .fixed-bottom-bar,
 .mobile-bottom-bar {
-  padding-bottom: calc(14px + env(safe-area-inset-bottom, 16px)) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
 }
 

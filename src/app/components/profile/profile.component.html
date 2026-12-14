@@ -10,7 +10,7 @@
     <!-- Dark Hero Card -->
     <div class="profile-hero-card">
       <div class="hero-top">
-        <div class="avatar-wrapper" (click)="showPhotoModal = true">
+        <div class="avatar-wrapper" (click)="openProfilePhotoScreen()">
           <img [src]="editForm.profilePhotoUrl || 'assets/images/default-avatar.png'" alt="Driver Avatar"
             class="avatar-img"
             (error)="avatarImg.src='https://ui-avatars.com/api/?name=' + editForm.fullName + '&background=333&color=fff'"
@@ -68,6 +68,19 @@
           <div class="menu-left">
             <span class="m-icon icon-vehicle">🚜</span>
             <span class="m-title">My Vehicles</span>
+          </div>
+          <span class="m-chevron">›</span>
+        </div>
+
+        <div class="menu-item" (click)="openBankDetails()">
+          <div class="menu-left">
+            <span class="m-icon icon-bank">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
+                <rect x="2" y="5" width="20" height="14" rx="2"/>
+                <line x1="2" y1="10" x2="22" y2="10"/>
+              </svg>
+            </span>
+            <span class="m-title">Bank Details</span>
           </div>
           <span class="m-chevron">›</span>
         </div>
@@ -215,7 +228,7 @@
 
   <main class="profile-content animate-fade-in">
     <div class="avatar-center-card">
-      <div class="avatar-wrapper" (click)="showPhotoModal = true">
+      <div class="avatar-wrapper" (click)="openProfilePhotoScreen()">
         <img
           [src]="editForm.profilePhotoUrl || 'https://ui-avatars.com/api/?name=' + editForm.fullName + '&background=FFC107&color=000'"
           alt="Driver" class="lg-avatar" />
@@ -226,33 +239,49 @@
     <div class="form-card">
       <div class="form-group">
         <label class="form-label">Full Name</label>
-        <input type="text" class="form-input" [(ngModel)]="editForm.fullName" placeholder="Enter Full Name" />
+        <div class="input-with-icon readonly-input-wrap">
+          <input type="text" class="form-input readonly-input" [value]="editForm.fullName" readonly disabled />
+          <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </div>
       </div>
 
       <div class="form-group">
         <label class="form-label">Phone Number</label>
-        <div class="input-with-icon">
-          <input type="text" class="form-input" [(ngModel)]="editForm.phone" placeholder="+91 9876543210" />
-          <span class="check-icon">✓</span>
+        <div class="input-with-icon readonly-input-wrap">
+          <input type="text" class="form-input readonly-input" [value]="'+91 ' + editForm.phone" readonly disabled />
+          <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label">Email Address</label>
-        <input type="email" class="form-input" [(ngModel)]="editForm.email" placeholder="example@email.com" />
+        <input
+          type="email"
+          class="form-input"
+          [class.input-error]="emailError"
+          [(ngModel)]="editForm.email"
+          (ngModelChange)="validateEmail()"
+          placeholder="eg., rajesh.kumar@email.com" />
+        @if (emailError) {
+          <span class="field-error-msg">{{ emailError }}</span>
+        }
       </div>
 
       <div class="form-group">
         <label class="form-label">Date of Birth</label>
-        <div class="input-with-icon">
-          <input type="text" class="form-input" [(ngModel)]="editForm.dob" placeholder="12/05/1988" />
-          <span class="cal-icon">📅</span>
-        </div>
+        <input type="date" class="form-input" [(ngModel)]="editForm.dob" />
       </div>
 
       <div class="form-group">
         <label class="form-label">Gender</label>
         <select class="form-input form-select" [(ngModel)]="editForm.gender">
+          <option value="" disabled>Select</option>
           <option value="Male">Male</option>
           <option value="Female">Female</option>
           <option value="Other">Other</option>
@@ -262,10 +291,14 @@
       <div class="form-group">
         <label class="form-label">Permanent Address</label>
         <textarea class="form-input form-textarea" rows="3" [(ngModel)]="editForm.address"
-          placeholder="Enter full address"></textarea>
+          placeholder="eg., Plot 45, Industrial Estate, Selaiyur, Chennai"></textarea>
       </div>
 
-      <button class="btn-primary-yellow" (click)="onSaveProfile()">Save Changes</button>
+      @if (profileFormError) {
+        <div class="field-error-msg" style="margin-bottom: 10px;">{{ profileFormError }}</div>
+      }
+
+      <button class="btn-primary-yellow" [disabled]="!!emailError" (click)="onSaveProfile()">Save Changes</button>
     </div>
   </main>
   }
@@ -288,7 +321,6 @@
         </div>
         <div class="doc-right">
           @if (doc.status === 'NOT_UPLOADED') {
-          <span class="chip-status chip-pending">Pending</span>
           <span class="view-link">Upload ➔</span>
           } @else {
           <span class="chip-status" [class.chip-verified]="doc.status === 'VERIFIED'"
@@ -1276,6 +1308,9 @@
         <div class="doc-icon-circle">📄</div>
         <div class="doc-text-col">
           <strong>Equipment / Vehicle RC</strong>
+          <small [style.color]="newVehicle.documents?.rcFront?.url ? '#15803d' : '#94a3b8'">
+            {{ newVehicle.documents?.rcFront?.url ? 'Uploaded' : 'Pending' }}
+          </small>
         </div>
         <span class="status-check-badge" [class.done]="newVehicle.documents?.rcFront?.url">
           {{ newVehicle.documents?.rcFront?.url ? '✓' : '›' }}
@@ -1287,6 +1322,9 @@
         <div class="doc-icon-circle">🛡️</div>
         <div class="doc-text-col">
           <strong>Equipment Insurance</strong>
+          <small [style.color]="newVehicle.documents?.insurance?.url ? '#15803d' : '#94a3b8'">
+            {{ newVehicle.documents?.insurance?.url ? 'Uploaded' : 'Pending' }}
+          </small>
         </div>
         <span class="status-check-badge" [class.done]="newVehicle.documents?.insurance?.url">
           {{ newVehicle.documents?.insurance?.url ? '✓' : '›' }}
@@ -1298,6 +1336,9 @@
         <div class="doc-icon-circle">📷</div>
         <div class="doc-text-col">
           <strong>Equipment Photos</strong>
+          <small [style.color]="newVehicle.documents?.photos?.front ? '#15803d' : '#94a3b8'">
+            {{ newVehicle.documents?.photos?.front ? 'Uploaded' : 'Pending' }}
+          </small>
         </div>
         <span class="status-check-badge" [class.done]="newVehicle.documents?.photos?.front">
           {{ newVehicle.documents?.photos?.front ? '✓' : '›' }}
@@ -1309,13 +1350,19 @@
         <div class="doc-icon-circle">📋</div>
         <div class="doc-text-col">
           <strong>Rental / Lease Agreement</strong>
+          <small [style.color]="newVehicle.documents?.agreement?.url ? '#15803d' : '#94a3b8'">
+            {{ newVehicle.documents?.agreement?.url ? 'Uploaded' : 'Optional / Pending' }}
+          </small>
         </div>
         <span class="status-check-badge" [class.done]="newVehicle.documents?.agreement?.url">
           {{ newVehicle.documents?.agreement?.url ? '✓' : '›' }}
         </span>
       </div>
 
-      <button class="btn-primary-yellow mt-4" [disabled]="isSubmittingVehicle" (click)="submitVehicleVerification()">
+      <button
+        class="btn-primary-yellow mt-4"
+        [disabled]="isSubmittingVehicle || !newVehicle.documents?.rcFront?.url || !newVehicle.documents?.insurance?.url || !newVehicle.documents?.photos?.front"
+        (click)="submitVehicleVerification()">
         @if (isSubmittingVehicle) {
           <span>⏳ Processing...</span>
         } @else {
@@ -1620,6 +1667,195 @@
   </main>
   }
 
+  <!-- ==================== VIEW: PROFILE PHOTO ==================== -->
+  @if (currentView === 'PROFILE_PHOTO') {
+  <header class="sub-header">
+    <button class="btn-back" (click)="navigateTo('MAIN')">‹</button>
+    <h2>Profile Photo</h2>
+    <span class="spacer"></span>
+  </header>
+
+  <main class="profile-content animate-fade-in" style="padding-bottom: 90px; text-align: center;">
+    <div style="margin: 20px auto 24px; width: 170px; height: 170px; border-radius: 50%; border: 3px dashed #cbd5e1; padding: 8px; display: flex; align-items: center; justify-content: center; background: #f8fafc;">
+      @if (pendingProfilePhotoPreview || editForm.profilePhotoUrl) {
+        <img [src]="pendingProfilePhotoPreview || editForm.profilePhotoUrl" alt="Profile Preview" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;" />
+      } @else {
+        <svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" width="54" height="54">
+          <circle cx="12" cy="12" r="9"/>
+          <circle cx="9" cy="11" r="1" fill="#94a3b8"/>
+          <circle cx="15" cy="11" r="1" fill="#94a3b8"/>
+          <path d="M9 15c1 1 2 1.5 3 1.5s2-.5 3-1.5" stroke-linecap="round"/>
+        </svg>
+      }
+    </div>
+
+    <div class="info-card" style="text-align: left; margin-bottom: 20px; padding: 16px;">
+      <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #0f172a; margin-bottom: 12px;">
+        <span style="color: #eab308;">ⓘ</span> Document Requirements
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #475569;">
+        <div>👁️ Face the camera directly</div>
+        <div>💡 Ensure your face is well-lit</div>
+        <div>🚫 Remove sunglasses or hats (excluding hard hats)</div>
+      </div>
+    </div>
+
+    <input #cameraInput type="file" accept="image/*" capture="user" style="display: none;" (change)="onProfilePhotoFileChange($event)" />
+    <input #galleryInput type="file" accept="image/*" style="display: none;" (change)="onProfilePhotoFileChange($event)" />
+
+    <button class="btn-primary-yellow" style="margin-bottom: 12px;" (click)="cameraInput.click()">
+      📷 Take Photo
+    </button>
+    <button style="width: 100%; background: #18181b; color: #fff; border: none; border-radius: 12px; padding: 14px; font-size: 14px; font-weight: 700; cursor: pointer;" (click)="galleryInput.click()">
+      🖼️ Upload from Gallery
+    </button>
+  </main>
+
+  <div class="fixed-bottom-cta">
+    <button
+      class="btn-primary-yellow"
+      [disabled]="!pendingProfilePhotoFile || isUploadingProfilePhoto"
+      (click)="submitProfilePhoto()">
+      {{ isUploadingProfilePhoto ? 'Uploading...' : 'Submit Photo' }}
+    </button>
+  </div>
+  }
+
+  <!-- ==================== VIEW: BANK DETAILS ==================== -->
+  @if (currentView === 'BANK_DETAILS') {
+  <header class="sub-header">
+    <button class="btn-back" (click)="navigateTo('MAIN')">‹</button>
+    <h2>Bank Details</h2>
+    <span class="spacer"></span>
+  </header>
+
+  <main class="profile-content animate-fade-in" style="padding-bottom: 90px;">
+    @if (bankAccounts.length > 0) {
+      <div class="bank-cards-list">
+        @for (acc of bankAccounts; track acc.id) {
+          <div class="bank-account-card">
+            <div class="bank-card-left">
+              <div class="bank-icon-circle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
+                  <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/>
+                </svg>
+              </div>
+              <div class="bank-card-info">
+                <strong>{{ acc.bankName || 'Bank Account' }} {{ acc.accountNumberMasked || '' }}</strong>
+                <span class="bank-sub-status" [ngClass]="(acc.status || 'APPROVED').toLowerCase()">
+                  @if (acc.status === 'PENDING_APPROVAL' || acc.status === 'PENDING' || acc.status === 'Pending Approval') {
+                    Under Review
+                  } @else if (acc.status === 'REJECTED' || acc.status === 'Rejected') {
+                    Rejected
+                  } @else {
+                    Linked Account
+                  }
+                </span>
+              </div>
+            </div>
+
+            <div class="bank-card-right">
+              @if (acc.isPrimary && (!acc.status || acc.status === 'APPROVED' || acc.status === 'Approved')) {
+                <span class="primary-pill">PRIMARY</span>
+              }
+              <div class="bank-menu-wrap">
+                <button class="bank-dots-btn" (click)="toggleBankMenu(acc.id, $event)" title="Options">⋮</button>
+                @if (openBankMenuId === acc.id) {
+                  <div class="bank-dropdown-menu">
+                    @if (!acc.isPrimary && (!acc.status || acc.status === 'APPROVED' || acc.status === 'Approved')) {
+                      <button class="dropdown-item" (click)="setPrimaryBank(acc.id)">Set as Primary</button>
+                    }
+                    <button class="dropdown-item danger" (click)="removeBank(acc.id)">Remove</button>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="empty-state-box" style="text-align: center; padding: 40px 20px;">
+        <p style="color: #64748b; font-size: 14px;">No bank accounts added yet. Add your bank account to receive payouts.</p>
+      </div>
+    }
+  </main>
+
+  <div class="fixed-bottom-cta">
+    <button class="btn-primary-yellow" (click)="navigateTo('ADD_BANK_DETAILS')">+ ADD BANK DETAILS</button>
+  </div>
+  }
+
+  <!-- ==================== VIEW: ADD BANK DETAILS ==================== -->
+  @if (currentView === 'ADD_BANK_DETAILS') {
+  <header class="sub-header">
+    <button class="btn-back" (click)="navigateTo('BANK_DETAILS')">‹</button>
+    <h2>Add Bank Details</h2>
+    <span class="spacer"></span>
+  </header>
+
+  <main class="profile-content animate-fade-in">
+    <div class="form-card">
+      <div class="form-group">
+        <label class="form-label">Bank Name</label>
+        <div class="bank-custom-select" (click)="toggleBankDropdown($event)">
+          <span class="bank-select-value">{{ bankForm.bankName }}</span>
+          <span class="bank-select-arrow">▾</span>
+          @if (showBankDropdown) {
+            <div class="bank-select-dropdown" (click)="$event.stopPropagation()">
+              <div style="padding: 8px; border-bottom: 1px solid #f1f5f9;">
+                <input
+                  type="text"
+                  [(ngModel)]="bankSearchQuery"
+                  placeholder="Search bank..."
+                  style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; outline: none; box-sizing: border-box;" />
+              </div>
+              @for (b of filteredBankOptions; track b) {
+                <div
+                  class="bank-select-option"
+                  [class.selected]="bankForm.bankName === b"
+                  (click)="selectBankOption(b, $event)">
+                  <span>{{ b }}</span>
+                  @if (bankForm.bankName === b) {
+                    <span class="opt-check">✓</span>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Account Holder Name</label>
+        <input type="text" class="form-input" [(ngModel)]="bankForm.accountHolderName" placeholder="Enter account holder name" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Account Number</label>
+        <input type="text" class="form-input" [(ngModel)]="bankForm.accountNumberMasked" placeholder="Enter account number" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">IFSC Code</label>
+        <input type="text" class="form-input" [(ngModel)]="bankForm.ifscCode" placeholder="e.g., HDFC0001234" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">UPI ID (Optional)</label>
+        <input type="text" class="form-input" [(ngModel)]="bankForm.upiId" placeholder="e.g., name@upi" />
+      </div>
+
+      @if (bankFormError) {
+        <div class="field-error-msg" style="margin-bottom: 10px;">{{ bankFormError }}</div>
+      }
+
+      <button class="btn-primary-yellow" [disabled]="isSubmittingBank" (click)="onSaveBankDetails()">
+        {{ isSubmittingBank ? 'Submitting...' : 'Submit for Approval' }}
+      </button>
+    </div>
+  </main>
+  }
+
   <!-- ==================== VIEW 19 & 20: TERMS / PRIVACY ==================== -->
   @if (currentView === 'TERMS' || currentView === 'PRIVACY') {
   <header class="sub-header">
@@ -1639,7 +1875,9 @@
   }
 
   <!-- Bottom Navigation -->
-  <app-bottom-navigation></app-bottom-navigation>
+  @if (currentView === 'MAIN') {
+    <app-bottom-navigation></app-bottom-navigation>
+  }
 
   <!-- Photo / Document Upload Modal -->
   <app-image-upload-modal [isOpen]="showPhotoModal" title="Upload Document / Vehicle Photo"
