@@ -120,9 +120,25 @@ export class LocationService {
             const res = await fetch(geocodeUrl, { signal: controller.signal }).then(r => r.json());
             clearTimeout(timer);
             if (res.status === 'OK' && res.results && res.results.length > 0) {
-              const formatted = res.results[0].formatted_address;
-              const parts = formatted.split(',');
-              address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : formatted;
+              const components: any[] = res.results[0].address_components || [];
+              let sublocality2 = '';
+              let sublocality1 = '';
+              let locality = '';
+              for (const comp of components) {
+                if (comp.types.includes('sublocality_level_2')) sublocality2 = comp.long_name;
+                if (comp.types.includes('sublocality_level_1')) sublocality1 = comp.long_name;
+                if (comp.types.includes('locality')) locality = comp.long_name;
+              }
+              const landmark = sublocality2 || sublocality1 || locality;
+              const city = locality || sublocality1;
+              if (landmark && city && landmark !== city) {
+                address = `${landmark}, ${city}`;
+              } else if (landmark) {
+                address = landmark;
+              } else {
+                const parts = res.results[0].formatted_address.split(',');
+                address = parts.length >= 2 ? `${parts[0].trim()}, ${parts[1].trim()}` : res.results[0].formatted_address;
+              }
             }
           } catch (e) {
             console.warn('Google geocode error:', e);

@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, inject, OnChanges, OnInit, ChangeDetectorRef, signal, NgZone } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, OnChanges, OnInit, ChangeDetectorRef, signal, SimpleChanges, NgZone } from '@angular/core';
 import { LocationService } from '../../../core/services/location.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
@@ -6,7 +6,6 @@ import { NotificationService } from '../../../core/services/notification.service
 import { ThemeService } from '../../../core/services/theme.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { LogoutModalComponent } from '../logout-modal/logout-modal.component';
-import { log } from 'console';
 
 @Component({
   selector: 'app-driver-header',
@@ -17,9 +16,13 @@ import { log } from 'console';
 })
 export class DriverHeaderComponent implements OnInit, OnChanges {
   private cdr = inject(ChangeDetectorRef);
-  private ngZone = inject(NgZone);
+  private zone = inject(NgZone);
   private locationService = inject(LocationService);
   detectedLocation = signal<string>('');
+
+  // Plain boolean — updated via zone.run() to guarantee in-zone CD
+  onlineStatus: boolean = false;
+
   @Input() driverName: string = '';
   @Input() locationName: string = '';
   @Input() isOnline: boolean = false;
@@ -28,21 +31,27 @@ export class DriverHeaderComponent implements OnInit, OnChanges {
   @Output() locationClick = new EventEmitter<void>();
 
   ngOnInit(): void {
+    const stored = this.locationService.getStoredLocation();
+    if (stored?.address) {
+      this.detectedLocation.set(stored.address);
+    }
     this.locationService.autoDetectLocation().then(res => {
       if (res && res.address && !res.isOff) {
-        this.detectedLocation.set(res.address);
-        this.locationName = res.address;
-
-        console.log("address", res);
-
-
-        this.cdr.detectChanges();
+        this.zone.run(() => {
+          this.detectedLocation.set(res.address);
+          this.locationName = res.address;
+          this.cdr.detectChanges();
+        });
       }
     }).catch(() => { });
   }
 
-  ngOnChanges(): void {
-    this.cdr.detectChanges();
+  // No detectChanges() here: ngOnChanges already runs inside a CD cycle,
+  // calling it re-entrantly aborts the binding pass and leaves the view half-updated
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['isOnline']) {
+      this.onlineStatus = this.isOnline;
+    }
   }
 
   notificationService = inject(NotificationService);
@@ -71,15 +80,19 @@ export class DriverHeaderComponent implements OnInit, OnChanges {
     });
   }
 
-  onToggleOnline(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (this.isPendingVerification) {
-      input.checked = false;
-      this.onlineToggle.emit(true);
-      return;
-    }
-    const checked = input.checked;
-    this.onlineToggle.emit(checked);
+  onToggleOnline(): void {
+    this.zone.run(() => {
+      if (this.isPendingVerification) {
+        this.onlineStatus = false;
+        this.onlineToggle.emit(true);
+        this.cdr.markForCheck();
+        return;
+      }
+      const newState = !this.onlineStatus;
+      this.onlineStatus = newState;
+      this.onlineToggle.emit(newState);
+      this.cdr.markForCheck();
+    });
   }
 
   toggleTheme(): void {

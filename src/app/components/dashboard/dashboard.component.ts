@@ -92,13 +92,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
   driverProfile: any = null;
   earningsSummary: any = null;
   currentLocation: string = 'Auto-detecting...';
-  isOnline: boolean = false;
+  isOnline: boolean = typeof window !== 'undefined' && localStorage.getItem('driver_is_online') === 'true';
   selectedService: 'ALL' | 'CAB' | 'BIKE' | 'EQUIPMENT' = 'EQUIPMENT';
 
   isApproved: boolean = false;
   isPendingVerification: boolean = false;
   isLocationOff: boolean = false;
   isDetectingLocation: boolean = false;
+  private userHasToggled: boolean = false;
   private locationCheckInterval: any = null;
 
   recentJobs: any[] = [];
@@ -155,6 +156,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   detectCurrentLocation(): Promise<any> {
+    const stored = this.locationService.getStoredLocation();
+    if (stored?.address) {
+      this.currentLocation = stored.address;
+    }
     this.isDetectingLocation = true;
     return this.locationService.autoDetectLocation().then(res => {
       this.isDetectingLocation = false;
@@ -227,7 +232,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
           const status = (profile.status || '').toUpperCase();
           this.isPendingVerification = (status === 'PENDING_VERIFICATION' || status === 'DRAFT');
           this.isApproved = !this.isPendingVerification && status !== 'SUSPENDED' && status !== 'REJECTED';
-          this.isOnline = profile.isOnline ?? profile.online ?? (profile.availabilityStatus === 'ONLINE');
+          if (!this.userHasToggled) {
+            this.isOnline = profile.isOnline ?? profile.online ?? (profile.availabilityStatus === 'ONLINE');
+            localStorage.setItem('driver_is_online', String(this.isOnline));
+          }
 
           // Register device push token with backend
           if (profile.userId) {
@@ -337,6 +345,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   onToggleOnlineStatus(online: boolean): void {
+    this.userHasToggled = true;
     if (this.isPendingVerification && online) {
       this.isOnline = false;
       this.showVerificationModal = true;
@@ -351,26 +360,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     if (online) {
+      this.isOnline = true;
+      localStorage.setItem('driver_is_online', 'true');
       this.driverService.toggleOnline(true).subscribe({
         next: (res) => {
           if (res.success) {
-            this.isOnline = true;
             this.isApproved = true;
             this.webSocketService.connectWebSocket(this.driverProfile?.userId, this.driverProfile?.id);
             this.startLiveLocationTracking();
             this.startOfferPolling();
           } else {
             this.isOnline = false;
+            localStorage.setItem('driver_is_online', 'false');
             alert(res.message || 'Unable to go online');
           }
         },
         error: (err) => {
           this.isOnline = false;
+          localStorage.setItem('driver_is_online', 'false');
           alert(err?.error?.message || 'Driver profile not verified or cannot go online.');
         }
       });
     } else {
       this.isOnline = false;
+      localStorage.setItem('driver_is_online', 'false');
       this.stopOfferPolling();
       this.locationService.stopTracking();
       this.showIncomingOffer = false;
