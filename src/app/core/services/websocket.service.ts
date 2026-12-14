@@ -59,6 +59,11 @@ export class WebSocketService {
   private currentUserId?: number | string;
   private currentDriverId?: number | string;
   private subscribedDestinations = new Set<string>();
+  private stompConnected = false;
+  private heartbeatTimer: any = null;
+  private reconnectTimer: any = null;
+  private reconnectDelayMs = 3000;
+  private wakeListenersRegistered = false;
 
   connectWebSocket(userId?: number | string, driverId?: number | string): void {
     if (!isPlatformBrowser(this.platformId)) return;
@@ -66,8 +71,12 @@ export class WebSocketService {
     if (userId) this.currentUserId = userId;
     if (driverId) this.currentDriverId = driverId;
 
+    this.registerWakeListeners();
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.resubscribeTopics();
+      if (this.stompConnected) {
+        this.resubscribeTopics();
+      }
       return;
     }
     if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
@@ -76,7 +85,7 @@ export class WebSocketService {
 
     const wsProtocol = this.baseUrl.startsWith('https') ? 'wss' : 'ws';
     const cleanBase = this.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-    
+
     // Spring STOMP raw WebSocket endpoint: /ws-rentron/websocket
     const primaryWsUrl = `${wsProtocol}://${cleanBase}/ws-rentron/websocket`;
     const fallbackWsUrl = `${wsProtocol}://${cleanBase}/ws-rentron`;
@@ -86,45 +95,29 @@ export class WebSocketService {
         this.ws = new WebSocket(targetUrl);
 
         this.ws.onopen = () => {
-          console.log('[WebSocket] Connected successfully to:', targetUrl);
+          console.log('[WebSocket] Transport connected to:', targetUrl);
           this.subscribedDestinations.clear();
+          this.stompConnected = false;
           const token = this.authService.getAccessToken();
           const authHeaders = token
             ? `Authorization:Bearer ${token}\ntoken:${token}\n`
             : '';
 
-          // Send STOMP CONNECT frame with auth tokens
+          // Send STOMP CONNECT; subscriptions wait until CONNECTED arrives,
+          // otherwise auth is not yet settled and guarded topics would be
+          // rejected (the server closes the whole session on that).
           const connectFrame = `CONNECT\naccept-version:1.1,1.0\nheart-beat:10000,10000\n${authHeaders}\n\u0000`;
           this.ws?.send(connectFrame);
-
-          this.resubscribeTopics();
         };
 
         this.ws.onmessage = (event) => {
-          try {
-            const raw = event.data;
-            if (raw && raw.includes('{')) {
-              const jsonStart = raw.indexOf('{');
-              const jsonEnd = raw.lastIndexOf('}');
-              if (jsonStart !== -1 && jsonEnd !== -1) {
-                const jsonStr = raw.substring(jsonStart, jsonEnd + 1);
-                const data = JSON.parse(jsonStr);
-                const payload = data.payload || data;
+          const raw: string = typeof event.data === 'string' ? event.data : '';
+          if (!raw) return;
 
-                if (data && (data.type === 'AUTH_OTP' || data.eventType === 'AUTH_OTP')) {
-                  this.authOtpSubject.next(data);
-                } else if (data && (data.type === 'NEW_BOOKING' || data.type === 'NEW_BOOKING_OFFER' || data.eventType === 'DRIVER_OFFER' || data.type === 'SCHEDULED_RIDE_ALERT' || data.eventType === 'SCHEDULED_RIDE_ALERT' || payload.type === 'SCHEDULED_RIDE_ALERT' || payload.type === 'NEW_BOOKING' || payload.type === 'NEW_BOOKING_OFFER' || (payload.bookingId && !payload.status))) {
-                  console.log('[WebSocket] Job offer received:', payload);
-                  this.emitOffer(payload);
-                } else if (data && (data.type === 'SUPPORT_CHAT_MESSAGE' || data.type === 'SUPPORT_TICKET_STATUS')) {
-                  this.emitSupportEvent(data);
-                } else if (data && (data.status || data.event || data.type === 'BOOKING_ALREADY_ASSIGNED' || payload.status || payload.event)) {
-                  this.emitLifecycleEvent(payload);
-                }
-              }
-            }
-          } catch (e) {
-            console.error('[WebSocket] Error parsing message:', e);
+          // A single WS message can carry several STOMP frames (null-terminated)
+          const frames = raw.split('\u0000').filter(f => f.trim().length > 0);
+          for (const frame of frames) {
+            this.handleStompFrame(frame);
           }
         };
 
@@ -138,12 +131,10 @@ export class WebSocketService {
 
         this.ws.onclose = () => {
           this.ws = null;
+          this.stompConnected = false;
           this.subscribedDestinations.clear();
-          setTimeout(() => {
-            if (!this.ws) {
-              this.connectWebSocket(this.currentUserId, this.currentDriverId);
-            }
-          }, 15000);
+          this.stopHeartbeat();
+          this.scheduleReconnect();
         };
       } catch (e) {
         if (!isFallback) {
@@ -155,20 +146,122 @@ export class WebSocketService {
     tryConnect(primaryWsUrl);
   }
 
+  private handleStompFrame(frame: string): void {
+    try {
+      const command = frame.split('\n', 1)[0].trim();
+
+      if (command === 'CONNECTED') {
+        console.log('[WebSocket] STOMP session established');
+        this.stompConnected = true;
+        this.reconnectDelayMs = 3000; // reset backoff on success
+        this.startHeartbeat();
+        this.resubscribeTopics();
+        return;
+      }
+
+      if (command === 'ERROR') {
+        // Make broker rejections (auth failures etc.) visible instead of silent
+        console.error('[WebSocket] STOMP ERROR frame from server:', frame);
+        return;
+      }
+
+      if (!frame.includes('{')) return;
+
+      const jsonStart = frame.indexOf('{');
+      const jsonEnd = frame.lastIndexOf('}');
+      if (jsonStart === -1 || jsonEnd === -1) return;
+
+      const data = JSON.parse(frame.substring(jsonStart, jsonEnd + 1));
+      const payload = data.payload || data;
+
+      if (data && (data.type === 'AUTH_OTP' || data.eventType === 'AUTH_OTP')) {
+        this.authOtpSubject.next(data);
+      } else if (data && (data.type === 'NEW_BOOKING' || data.type === 'NEW_BOOKING_OFFER' || data.eventType === 'DRIVER_OFFER' || data.type === 'SCHEDULED_RIDE_ALERT' || data.eventType === 'SCHEDULED_RIDE_ALERT' || payload.type === 'SCHEDULED_RIDE_ALERT' || payload.type === 'NEW_BOOKING' || payload.type === 'NEW_BOOKING_OFFER' || (payload.bookingId && !payload.status))) {
+        console.log('[WebSocket] Job offer received:', payload);
+        this.emitOffer(payload);
+      } else if (data && (data.type === 'SUPPORT_CHAT_MESSAGE' || data.type === 'SUPPORT_TICKET_STATUS')) {
+        this.emitSupportEvent(data);
+      } else if (data && (data.status || data.event || data.type === 'BOOKING_ALREADY_ASSIGNED' || payload.status || payload.event)) {
+        this.emitLifecycleEvent(payload);
+      }
+    } catch (e) {
+      console.error('[WebSocket] Error parsing frame:', e);
+    }
+  }
+
+  // STOMP heartbeat (bare EOL). Also keeps reverse proxies (nginx ~60s idle
+  // timeout) from silently killing the connection.
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        try { this.ws.send('\n'); } catch (_) {}
+      }
+    }, 10000);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer) return;
+    const delay = this.reconnectDelayMs;
+    this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 1.5, 30000);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.ws) {
+        this.connectWebSocket(this.currentUserId, this.currentDriverId);
+      }
+    }, delay);
+  }
+
+  // Reconnect immediately when the device comes back online or the app
+  // returns to the foreground, instead of waiting out the backoff timer.
+  private registerWakeListeners(): void {
+    if (this.wakeListenersRegistered || typeof window === 'undefined') return;
+    this.wakeListenersRegistered = true;
+
+    const reviveNow = () => {
+      if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+        if (this.reconnectTimer) {
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+        }
+        this.reconnectDelayMs = 3000;
+        this.connectWebSocket(this.currentUserId, this.currentDriverId);
+      }
+    };
+
+    window.addEventListener('online', reviveNow);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reviveNow();
+    });
+    document.addEventListener('resume', reviveNow); // Cordova foreground event
+  }
+
   private subscribeToDestination(destination: string, id: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.stompConnected) return;
     if (this.subscribedDestinations.has(destination)) return;
     this.subscribedDestinations.add(destination);
     const subFrame = `SUBSCRIBE\nid:${id}\ndestination:${destination}\n\n\u0000`;
     this.ws.send(subFrame);
+    console.log('[WebSocket] Subscribed to:', destination);
   }
 
   private resubscribeTopics(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.stompConnected) return;
 
     this.subscribeToDestination('/topic/auth-otp', 'sub-auth-otp');
     this.subscribeToDestination('/topic/booking-offers', 'sub-offers-broadcast');
     this.subscribeToDestination('/topic/bookings/events', 'sub-bookings-events');
+
+    // Per-user topics are auth-guarded server-side: subscribing without a valid
+    // JWT makes the broker reject and CLOSE the whole session. Skip when logged out.
+    if (!this.authService.getAccessToken()) return;
 
     if (this.currentUserId) {
       this.subscribeToDestination(`/topic/booking-offers/${this.currentUserId}`, `sub-offers-u-${this.currentUserId}`);
@@ -185,7 +278,7 @@ export class WebSocketService {
   }
 
   subscribeToBooking(bookingId: number): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.stompConnected) {
       this.subscribeToDestination(`/topic/booking/${bookingId}`, `sub-booking-${bookingId}`);
     }
   }

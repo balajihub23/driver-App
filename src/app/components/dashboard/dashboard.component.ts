@@ -433,16 +433,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
       next: (res) => {
         const offers = (res && res.success && Array.isArray(res.data)) ? res.data : (Array.isArray(res) ? res : []);
         if (offers.length > 0 && this.isOnline && !this.showIncomingOffer && !this.activeJob) {
-          const now = Date.now();
+          // No client-side offeredAt staleness check: the backend /me/offers endpoint
+          // already expires offers > 60s old using ITS OWN clock. Comparing server
+          // timestamps against the device clock drops every offer when clocks differ.
           const validOffer = offers.find((o: any) => {
             if (o.status !== 'OFFERED') return false;
             const bId = Number(o.bookingId);
             if (this.isOfferDismissed(bId)) return false;
-            if (o.offeredAt) {
-              const offeredTime = new Date(o.offeredAt).getTime();
-              // Don't show stale offers older than 5 minutes
-              if (!isNaN(offeredTime) && (now - offeredTime > 300000)) return false;
-            }
             return true;
           });
           if (validOffer) {
