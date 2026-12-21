@@ -16,6 +16,8 @@ export interface VehicleType {
 }
 
 export interface VehicleModel {
+  seatCount?: number;
+  productId?: number;
   id: number;
   vehicleTypeId: number;
   name: string;

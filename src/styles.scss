@@ -684,3 +684,14 @@ html, body {
   padding-bottom: env(safe-area-inset-bottom, 0px) !important;
 }
 
+
+@media (max-width: 600px) {
+  body .razorpay-container, body .razorpay-container iframe.razorpay-checkout-frame {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+}

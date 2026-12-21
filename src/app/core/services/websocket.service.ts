@@ -1,3 +1,4 @@
+import { BookingAlertsService } from './booking-alerts.service';
 import { Injectable, inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Subject, Observable } from 'rxjs';
@@ -40,6 +41,7 @@ export interface LifecycleSocketEvent {
   providedIn: 'root'
 })
 export class WebSocketService {
+  private alerts = inject(BookingAlertsService);
   private platformId = inject(PLATFORM_ID);
   private authService = inject(AuthService);
   private http = inject(HttpClient);
@@ -59,6 +61,7 @@ export class WebSocketService {
   private currentUserId?: number | string;
   private currentDriverId?: number | string;
   private subscribedDestinations = new Set<string>();
+  private sessionToken = "";
   private stompConnected = false;
   private heartbeatTimer: any = null;
   private reconnectTimer: any = null;
@@ -68,6 +71,11 @@ export class WebSocketService {
   connectWebSocket(userId?: number | string, driverId?: number | string): void {
     if (!isPlatformBrowser(this.platformId)) return;
 
+    // A connection opened for OTP has an anonymous STOMP principal.
+    if (this.ws?.readyState === WebSocket.OPEN && this.sessionToken !== (this.authService.getAccessToken() || '')) {
+      this.ws.onclose = null;
+      this.disconnectWebSocket();
+    }
     if (userId) this.currentUserId = userId;
     if (driverId) this.currentDriverId = driverId;
 
@@ -99,6 +107,7 @@ export class WebSocketService {
           this.subscribedDestinations.clear();
           this.stompConnected = false;
           const token = this.authService.getAccessToken();
+          this.sessionToken = token || "";
           const authHeaders = token
             ? `Authorization:Bearer ${token}\ntoken:${token}\n`
             : '';
@@ -173,10 +182,14 @@ export class WebSocketService {
 
       const data = JSON.parse(frame.substring(jsonStart, jsonEnd + 1));
       const payload = data.payload || data;
+      if (['TIP_APPROVED','TIP_DECLINED','BOOKING_ASSIGNED'].includes(data.eventType || data.type)) {
+        this.alerts.notify(data.eventType || data.type, payload.bookingId, payload.amount);
+        if (data.eventType !== 'BOOKING_ASSIGNED') return;
+      }
 
       if (data && (data.type === 'AUTH_OTP' || data.eventType === 'AUTH_OTP')) {
         this.authOtpSubject.next(data);
-      } else if (data && (data.type === 'NEW_BOOKING' || data.type === 'NEW_BOOKING_OFFER' || data.eventType === 'DRIVER_OFFER' || data.type === 'SCHEDULED_RIDE_ALERT' || data.eventType === 'SCHEDULED_RIDE_ALERT' || payload.type === 'SCHEDULED_RIDE_ALERT' || payload.type === 'NEW_BOOKING' || payload.type === 'NEW_BOOKING_OFFER' || (payload.bookingId && !payload.status))) {
+      } else if (data && (data.type === 'NEW_BOOKING' || data.type === 'NEW_BOOKING_OFFER' || data.eventType === 'DRIVER_OFFER' || data.type === 'SCHEDULED_RIDE_ALERT' || data.eventType === 'SCHEDULED_RIDE_ALERT' || payload.type === 'SCHEDULED_RIDE_ALERT' || payload.type === 'NEW_BOOKING' || payload.type === 'NEW_BOOKING_OFFER' || (payload.bookingId && !payload.status && frame.includes('destination:/topic/booking-offers/')))) {
         console.log('[WebSocket] Job offer received:', payload);
         this.emitOffer(payload);
       } else if (data && (data.type === 'SUPPORT_CHAT_MESSAGE' || data.type === 'SUPPORT_TICKET_STATUS')) {
@@ -263,6 +276,7 @@ export class WebSocketService {
     // JWT makes the broker reject and CLOSE the whole session. Skip when logged out.
     if (!this.authService.getAccessToken()) return;
 
+    if (!this.sessionToken) return;
     if (this.currentUserId) {
       this.subscribeToDestination(`/topic/booking-offers/${this.currentUserId}`, `sub-offers-u-${this.currentUserId}`);
       this.subscribeToDestination(`/topic/support-messages/${this.currentUserId}`, `sub-support-u-${this.currentUserId}`);
@@ -273,7 +287,6 @@ export class WebSocketService {
 
     if (this.currentDriverId && String(this.currentDriverId) !== String(this.currentUserId)) {
       this.subscribeToDestination(`/topic/booking-offers/${this.currentDriverId}`, `sub-offers-d-${this.currentDriverId}`);
-      this.subscribeToDestination(`/topic/user-events/${this.currentDriverId}`, `sub-events-d-${this.currentDriverId}`);
     }
   }
 
@@ -284,15 +297,16 @@ export class WebSocketService {
   }
 
   emitOffer(data: any): void {
+    if (data.status === 'SCHEDULED') return;
     const offer: JobOfferEvent = {
       bookingId: data.bookingId,
       bookingNumber: data.bookingNumber || `BK-${data.bookingId}`,
       productName: data.productName || (data.vehicleType ? `${data.vehicleType} Vehicle` : 'Rentron Ride'),
       pickupLocation: data.pickupAddress || data.pickupLocation || 'Nearby Pickup Location',
-      dropLocation: data.destinationAddress || data.dropLocation || 'Destination',
+      dropLocation: data.destinationAddress || data.dropLocation || data.rentalPackage || '',
       distance: data.distanceKm ? `${data.distanceKm} km` : (data.distance || 'Near you'),
       estimatedEarning: data.driverAmount || data.totalAmount || data.estimatedEarning || 0,
-      duration: data.estimatedDurationMinutes ? `${data.estimatedDurationMinutes} mins` : (data.duration || 'Standard'),
+      duration: data.durationHours && data.bookingType === 'HEAVY_EQUIPMENT' ? data.durationHours + ' h' : data.estimatedDurationMinutes ? `${data.estimatedDurationMinutes} mins` : (data.rentalPackage || data.outstationTripType?.replace('_', ' ') || data.duration || 'Standard'),
       expiresInSeconds: data.expiresInSeconds || 30,
       rawPayload: data
     };
@@ -326,6 +340,10 @@ export class WebSocketService {
   }
 
   disconnectWebSocket(): void {
+    this.stopHeartbeat();
+    this.currentUserId = this.currentDriverId = undefined;
+    this.stompConnected = false;
+    this.sessionToken = "";
     if (this.ws) {
       this.ws.close();
       this.ws = null;

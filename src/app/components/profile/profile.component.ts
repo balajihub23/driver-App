@@ -604,24 +604,10 @@ export class ProfileComponent implements OnInit {
     this.newVehicle.vehicleModelId = undefined;
     this.newVehicle.vehicleSubModelId = undefined;
 
-    if (type.models && type.models.length > 0) {
-      this.dynamicModels = type.models;
-      this.buildDynamicMachineryModelsList(type);
-    } else {
-      this.vehicleMasterService.getModelsByType(type.id).subscribe({
-        next: (res) => {
-          if (res && res.data) {
-            const filtered = (res.data as any[]).filter(m =>
-              (m.vehicleTypeId && m.vehicleTypeId === type.id) ||
-              (m.vehicle_type_id && m.vehicle_type_id === type.id)
-            );
-            type.models = filtered.length > 0 ? filtered : res.data;
-            this.dynamicModels = type.models;
-            this.buildDynamicMachineryModelsList(type);
-          }
-        }
-      });
-    }
+    this.newVehicle.machineryModel = '';
+    this.newVehicle.machinerySubCategory = '';
+    this.dynamicModels = type.models || [];
+    this.buildDynamicMachineryModelsList(type);
   }
 
   onContinueFromTypeView(): void {

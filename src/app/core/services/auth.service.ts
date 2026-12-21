@@ -1,3 +1,4 @@
+import { BookingAlertsService } from './booking-alerts.service';
 import { Injectable, inject, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -8,6 +9,7 @@ import { environment } from '../../../environments/environment';
   providedIn: 'root'
 })
 export class AuthService {
+  private alerts = inject(BookingAlertsService);
   private http = inject(HttpClient);
   private platformId = inject(PLATFORM_ID);
   private readonly baseUrl = environment.serverApi;
@@ -75,6 +77,7 @@ export class AuthService {
   }
 
   logout(): Observable<any> {
+    this.alerts.clear();
     const refreshToken = this.getRefreshToken();
     return this.http.post<any>(`${this.baseUrl}/api/v1/auth/logout`, { refreshToken }).pipe(
       tap({
@@ -97,6 +100,7 @@ export class AuthService {
   }
 
   clearSession(): void {
+    this.alerts.clear();
     if (isPlatformBrowser(this.platformId)) {
       localStorage.clear();
     }
@@ -113,24 +117,7 @@ export class AuthService {
   }
 
   registerDeviceToken(userId?: number): void {
-    if (!isPlatformBrowser(this.platformId)) return;
-    let did = localStorage.getItem('rentron_driver_device_id');
-    if (!did) {
-      did = 'drv_' + Math.random().toString(36).substring(2, 12) + '_' + Date.now();
-      localStorage.setItem('rentron_driver_device_id', did);
-    }
-    const token = 'fcm_drv_' + did;
-    const body: any = {
-      deviceToken: token,
-      platform: 'ANDROID',
-      deviceId: did
-    };
-    if (userId) body.userId = String(userId);
-
-    this.http.post<any>(`${this.baseUrl}/api/v1/notifications/devices/register`, body).subscribe({
-      next: (res) => console.log('Driver device token registered for push:', res),
-      error: (err) => console.warn('Driver device token registration error:', err)
-    });
+    this.alerts.session(userId);
   }
 
 }

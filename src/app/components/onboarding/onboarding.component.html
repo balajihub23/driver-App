@@ -1,3 +1,6 @@
+@if (vehicleError) {
+  <div role="alert">{{ vehicleError }} <button (click)="loadVehicleCatalog()">Retry</button></div>
+}
 <div class="onboarding-wrapper">
   <div class="onboarding-card">
 
@@ -177,7 +180,7 @@
         <p class="subtitle">Choose the vehicle you want to operate</p>
 
         <div class="selection-grid">
-          @for (vType of (dynamicVehicleTypes.length > 0 ? dynamicVehicleTypes : fallbackVehicleTypes); track vType.name) {
+          @for (vType of dynamicVehicleTypes; track vType.id) {
             <div 
               class="option-card" 
               [class.selected]="formData.vehicleType === vType.name" 
@@ -192,7 +195,7 @@
           }
         </div>
 
-        <button class="btn-primary continue-btn" [disabled]="!formData.vehicleType" (click)="onVehicleSelected()">
+        <button class="btn-primary continue-btn" [disabled]="!formData.vehicleType || loading || !dynamicVehicleTypes.length" (click)="onVehicleSelected()">
           Continue ➔
         </button>
       </div>
@@ -201,15 +204,15 @@
     <!-- Step 3: Machinery Model Selection & Experience (Dynamic) -->
     @if (currentStep === 'MACHINERY_SELECTION') {
       <div class="step-container animate-fade-in">
-        <h2>Select machinery model</h2>
-        <p class="subtitle">Choose the specific equipment you will operate</p>
+        <h2>Select {{ formData.vehicleType }} model</h2>
+        <p class="subtitle">Choose a model and its available variant</p>
 
         <div class="sub-tabs">
           @for (tab of machinerySubTabs; track tab) {
             <span 
               class="tab" 
               [class.active]="activeMachineryTab === tab" 
-              (click)="activeMachineryTab = tab"
+              (click)="activeMachineryTab = tab; selectedModel = undefined"
             >
               {{ tab }}
             </span>
@@ -217,11 +220,11 @@
         </div>
 
         <div class="selection-list">
-          @for (model of filteredMachineryModels; track model.name) {
+          @for (model of filteredMachineryModels; track model.id) {
             <div 
               class="model-item" 
-              [class.selected]="formData.machineryModel === model.name" 
-              (click)="formData.machineryModel = model.name"
+              [class.selected]="selectedModel?.id === model.id" 
+              (click)="selectedModel = model"
             >
               <strong>{{ model.name }}</strong>
               <p>{{ model.specs || model.sub || 'Construction Machinery' }}</p>
@@ -230,7 +233,7 @@
         </div>
 
         <h3 class="section-title">Tell us about your experience</h3>
-        <p class="subtitle">How long have you been operating construction machinery?</p>
+        <p class="subtitle">How long have you operated this vehicle?</p>
 
         <div class="radio-list">
           <label class="radio-item" [class.active]="formData.experience === '<1 year'">
@@ -251,7 +254,7 @@
           </label>
         </div>
 
-        <button class="btn-primary continue-btn" [disabled]="!formData.machineryModel" (click)="currentStep = 'OPERATION_TYPE'">
+        <button class="btn-primary continue-btn" [disabled]="!selectedModel || loading" (click)="saveVehicleChoice()">
           Continue Vehicle ➔
         </button>
       </div>

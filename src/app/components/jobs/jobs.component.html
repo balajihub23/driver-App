@@ -353,6 +353,15 @@
           <!-- Dynamic Action / Status Section -->
           <div class="dispatch-actions-container mt-2">
             @if (selectedJob.status === 'ASSIGNED' || selectedJob.status === 'ACCEPTED') {
+              @if (selectedJob.requestedTip) {
+                <p>₹{{selectedJob.requestedTip}} tip · {{ selectedJob.tipApproved == null ? 'Requested' : selectedJob.tipApproved ? 'Approved' : 'Declined' }}</p>
+              } @else if (!selectedJob.driverTip && selectedJob.paymentStatus !== 'PAID') {
+                <div style="padding:8px;font-size:13px">Ask for an optional tip
+                  @for (amount of [20,50,100]; track amount) {
+                    <button style="padding:10px;margin:2px;border-radius:10px" [disabled]="asking" (click)="requestTip(amount)">₹{{amount}}</button>
+                  }
+                </div>
+              }
               <button class="btn-ack-dispatch" (click)="onStartDrivingToPickup()">
                 <span class="btn-icon">🚗</span>
                 <span>Start Driving to Pickup</span>

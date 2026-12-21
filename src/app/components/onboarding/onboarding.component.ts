@@ -76,8 +76,8 @@ export class OnboardingComponent implements OnInit {
     businessPinCode: '',
     hasGst: true,
     gstNumber: '',
-    vehicleType: 'Machinery',
-    machineryModel: 'JCB 3DX',
+    vehicleType: '',
+    machineryModel: '',
     experience: '3-5 years',
     operationType: 'OWN',
     bankHolder: '',
@@ -157,6 +157,12 @@ export class OnboardingComponent implements OnInit {
   createdDriverId?: number;
 
   // Dynamic Catalog state for vehicle selection & machinery selection
+  selectedModel?: { id: string; modelId: number; subModelId?: number; name: string };
+  vehicleError = '';
+  get vehicleIds() {
+    const type = this.dynamicVehicleTypes.find(t => t.name === this.formData.vehicleType);
+    return { vehicleTypeId: type?.id, vehicleModelId: this.selectedModel?.modelId, vehicleSubModelId: this.selectedModel?.subModelId };
+  }
   dynamicVehicleTypes: VehicleType[] = [];
   dynamicMachineryModels: any[] = [];
   machinerySubTabs: string[] = ['Backhoe', 'Excavator', 'Cranes', 'Bulldozer'];
@@ -182,7 +188,9 @@ export class OnboardingComponent implements OnInit {
       next: (res) => {
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
           this.dynamicVehicleTypes = res.data;
-          this.buildMachineryModelsFromCatalog(res.data);
+          this.vehicleError = '';
+        } else {
+          this.vehicleError = 'No active vehicles available. Please retry.';
         }
       },
       error: () => {}
@@ -190,6 +198,11 @@ export class OnboardingComponent implements OnInit {
   }
 
   selectVehicleTypeCard(vType: any): void {
+    this.selectedModel = undefined;
+    this.formData.machineryModel = '';
+    this.dynamicMachineryModels = [];
+    this.machinerySubTabs = [];
+    this.vehicleError = '';
     this.formData.vehicleType = vType.name;
     if (vType.models && vType.models.length > 0) {
       this.buildMachineryModelsFromType(vType);
@@ -207,6 +220,7 @@ export class OnboardingComponent implements OnInit {
         m.subModels.forEach(sm => {
           list.push({
             id: `sub_${sm.id}`,
+            modelId: m.id, subModelId: sm.id,
             name: sm.name,
             sub: m.name,
             specs: `${sm.description || m.name}${sm.horsePower ? ' • ' + sm.horsePower : ''}`
@@ -215,9 +229,10 @@ export class OnboardingComponent implements OnInit {
       } else {
         list.push({
           id: `mod_${m.id}`,
+          modelId: m.id,
           name: m.name,
           sub: m.name,
-          specs: m.description || m.name
+          specs: m.seatCount ? m.seatCount + " seats" : m.description || m.name
         });
       }
     });
@@ -239,11 +254,7 @@ export class OnboardingComponent implements OnInit {
   }
 
   get filteredMachineryModels(): any[] {
-    const list = this.dynamicMachineryModels.length > 0 ? this.dynamicMachineryModels : this.fallbackMachineryModels;
-    if (!this.activeMachineryTab) return list;
-    const tab = this.activeMachineryTab.toLowerCase();
-    const filtered = list.filter(m => (m.sub || '').toLowerCase() === tab || (m.name || '').toLowerCase().includes(tab));
-    return filtered.length > 0 ? filtered : list;
+    return this.dynamicMachineryModels.filter(m => m.sub === this.activeMachineryTab);
   }
 
   getVehicleIcon(typeName: string): string {
@@ -357,8 +368,8 @@ export class OnboardingComponent implements OnInit {
       preferredLanguage: this.formData.language || 'English',
       operationType: this.formData.operationType || opTypeFromStorage || 'OWN',
       selectedRole: roleFromStorage || 'DRIVER',
-      selectedVehicleType: this.formData.vehicleType || 'Machinery',
-      selectedMachineryModel: this.formData.machineryModel || 'JCB 3DX',
+      selectedVehicleType: this.formData.vehicleType || undefined,
+      selectedMachineryModel: this.formData.machineryModel || undefined,
       partnerType: 'DRIVER'
     };
 
@@ -466,17 +477,32 @@ export class OnboardingComponent implements OnInit {
     if (isPlatformBrowser(this.platformId)) {
       localStorage.setItem('selectedVehicleType', this.formData.vehicleType || '');
     }
-    const updatePayload = {
+    const type = this.dynamicVehicleTypes.find(t => t.name === this.formData.vehicleType);
+    if (!type) return;
+    this.selectVehicleTypeCard(type);
+    if (type.models?.length) this.currentStep = 'MACHINERY_SELECTION';
+    else this.saveVehicleChoice();
+  }
+
+  saveVehicleChoice(): void {
+    if (this.loading) return;
+    this.loading = true;
+    this.vehicleError = '';
+    this.formData.machineryModel = this.selectedModel?.name || '';
+    this.driverService.updateProfile({
+      ...this.vehicleIds,
       selectedVehicleType: this.formData.vehicleType,
       selectedMachineryModel: this.formData.machineryModel
-    };
-    this.driverService.updateProfile(updatePayload).subscribe({ next: () => {}, error: () => {} });
-
-    if (this.formData.vehicleType === 'Machinery') {
-      this.currentStep = 'MACHINERY_SELECTION';
-    } else {
-      this.currentStep = 'OPERATION_TYPE';
-    }
+    }).subscribe({
+      next: () => {
+        this.loading = false;
+        this.currentStep = 'OPERATION_TYPE';
+      },
+      error: err => {
+        this.loading = false;
+        this.vehicleError = err.error?.message || 'Could not save your vehicle. Retry.';
+      }
+    });
   }
 
   onOperationTypeNext(): void {
@@ -552,6 +578,7 @@ export class OnboardingComponent implements OnInit {
       gstNumber: this.formData.gstNumber,
       selectedVehicleType: this.formData.vehicleType,
       selectedMachineryModel: this.formData.machineryModel,
+      ...this.vehicleIds,
       bankHolder: this.formData.bankHolder,
       bankAccountNo: this.formData.bankAccountNo,
       bankIfsc: this.formData.bankIfsc,

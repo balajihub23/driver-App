@@ -39,6 +39,14 @@ export class BookingService {
     return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/offers/${bookingId}/accept`, null);
   }
 
+  requestTip(id:number, amount:number) {
+    return this.http.post(this.baseUrl + '/api/v1/drivers/me/offers/' + id + '/tip-request?amount=' + amount,null);
+  }
+
+  withdraw(id:number) {
+    return this.http.post(this.baseUrl + '/api/v1/drivers/me/offers/' + id + '/withdraw', null);
+  }
+
   rejectOffer(bookingId: number, reason?: string): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/offers/${bookingId}/reject`, { reason });
   }

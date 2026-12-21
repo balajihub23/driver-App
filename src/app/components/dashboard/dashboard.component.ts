@@ -1,3 +1,4 @@
+import { BookingAlertsService } from '../../core/services/booking-alerts.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Component, OnInit, inject, OnDestroy } from '@angular/core';
@@ -35,6 +36,7 @@ import { VerificationModalComponent } from '../../shared/components/verification
   styleUrl: './dashboard.component.scss'
 })
 export class DashboardComponent implements OnInit, OnDestroy {
+  alerts = inject(BookingAlertsService);
   driverService = inject(DriverService);
   bookingService = inject(BookingService);
   locationService = inject(LocationService);
@@ -448,13 +450,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
               bookingNumber: validOffer.bookingNumber,
               productName: validOffer.productName || validOffer.bookingType || 'Standard Ride',
               pickupLocation: validOffer.pickupAddress || 'Nearby Pickup Location',
-              dropLocation: validOffer.destinationAddress || 'Destination',
+              dropLocation: validOffer.bookingType === 'HEAVY_EQUIPMENT' ? undefined : validOffer.destinationAddress,
               distance: validOffer.distanceKm ? `${validOffer.distanceKm} km` : 'Nearby',
               estimatedEarning: validOffer.driverAmount || validOffer.totalAmount || 0,
               totalAmount: validOffer.totalAmount || 0,
-              expiresInSeconds: 30,
+              expiresInSeconds: validOffer.expiresInSeconds || 30,
+              duration: validOffer.durationHours ? validOffer.durationHours + ' h' : undefined,
               rawPayload: validOffer
             };
+            this.alerts.notify('NEW_BOOKING_OFFER', validOffer.bookingId);
             this.showIncomingOffer = true;
           }
         }
@@ -482,6 +486,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.bookingService.acceptOffer(offer.bookingId).subscribe({
         next: (res) => {
           if (res.success) {
+            this.alerts.notify('BOOKING_ASSIGNED', offer.bookingId);
             this.router.navigate(['/jobs'], { queryParams: { jobId: offer.bookingId } });
           } else {
             alert(res.message || 'Offer already assigned to another driver.');
@@ -500,6 +505,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       const bId = Number(offer.bookingId);
       this.addDismissedOffer(bId);
       this.bookingService.rejectOffer(bId, offer.declineReason || 'Declined by driver').subscribe({
+        next: () => this.alerts.notify('OFFER_DECLINED', bId),
         error: () => {}
       });
     }

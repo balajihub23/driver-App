@@ -1,6 +1,5 @@
-import { Component, Input, Output, EventEmitter, inject, OnInit } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LocationService } from '../../../core/services/location.service';
 
 @Component({
   selector: 'app-navigation-modal',
@@ -9,43 +8,46 @@ import { LocationService } from '../../../core/services/location.service';
   templateUrl: './navigation-modal.component.html',
   styleUrl: './navigation-modal.component.scss'
 })
-export class NavigationModalComponent implements OnInit {
+export class NavigationModalComponent implements OnChanges {
   @Input() isOpen: boolean = false;
   @Input() jobData: any = null;
 
   @Output() close = new EventEmitter<void>();
   @Output() arrivedAtSite = new EventEmitter<any>();
 
-  locationService = inject(LocationService);
+  customerAddress = '';
+  customerPhone = '';
+  directionsUrl = '';
+  locating = false;
+  private requestId = 0;
+  private cdr = inject(ChangeDetectorRef);
 
-  driverLat: number = 28.4595;
-  driverLng: number = 77.0266;
-  driverAddress: string = 'Current Driver Position';
-
-  customerLat: number = 28.5355;
-  customerLng: number = 77.3910;
-  customerAddress: string = 'Metro Construction Site, Sector 21';
-  customerPhone: string = '+919876543210';
-
-  etaMinutes: number = 5;
-  distanceKm: string = '1.8 km';
-  estimatedTimeText: string = '14:37';
-
-  ngOnInit(): void {
-    this.locationService.autoDetectLocation().then(res => {
-      if (res) {
-        this.driverLat = res.latitude;
-        this.driverLng = res.longitude;
-        this.driverAddress = res.address;
-      }
-    });
-
-    if (this.jobData) {
-      if (this.jobData.pickupLocation) this.customerAddress = this.jobData.pickupLocation;
-      if (this.jobData.customerPhone) this.customerPhone = this.jobData.customerPhone;
-      if (this.jobData.pickupLat) this.customerLat = this.jobData.pickupLat;
-      if (this.jobData.pickupLng) this.customerLng = this.jobData.pickupLng;
-    }
+  ngOnChanges(): void {
+    const id = ++this.requestId;
+    if (!this.isOpen || !this.jobData) return;
+    const job = this.jobData;
+    this.customerAddress = job.pickupAddressText || job.pickupAddress || job.pickupLocation || '';
+    this.customerPhone = job.customerPhone || '';
+    const lat = job.pickupLatitude ?? job.pickupLat;
+    const lng = job.pickupLongitude ?? job.pickupLng;
+    const destination = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+      && (+lat !== 0 || +lng !== 0) ? lat + ',' + lng : this.customerAddress;
+    this.directionsUrl = '';
+    this.locating = false;
+    if (!destination) return;
+    const params = new URLSearchParams({ api: '1', destination, travelmode: 'driving', dir_action: 'navigate' });
+    const finish = (position?: GeolocationPosition) => {
+      if (id !== this.requestId) return;
+      if (position) params.set('origin', position.coords.latitude + ',' + position.coords.longitude);
+      this.directionsUrl = 'https://www.google.com/maps/dir/?' + params.toString();
+      this.locating = false;
+      this.cdr.markForCheck();
+    };
+    this.locating = true;
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(finish, () => finish(),
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 });
+    } else finish();
   }
 
   onCallCustomer(): void {

@@ -1,3 +1,5 @@
+import { BookingAlertsService } from './core/services/booking-alerts.service';
+
 import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet, Router } from '@angular/router';
@@ -26,9 +28,12 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private supportSub?: Subscription;
 
+  alerts = inject(BookingAlertsService);
+
   ngOnInit(): void {
+    this.wsService.jobOffer$.subscribe(offer => this.alerts.notify('NEW_BOOKING_OFFER', offer.bookingId));
     const user = this.authService.currentUser ? this.authService.currentUser() : null;
-    const userId = user?.id || 1;
+    const userId = user?.id;
     this.globalAutoTranslate.startGlobalAutoTranslate();
     this.wsService.connectWebSocket(userId);
 

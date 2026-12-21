@@ -1,3 +1,4 @@
+import { BookingAlertsService } from '../../core/services/booking-alerts.service';
 import { Component, OnInit, inject, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -34,6 +35,16 @@ export class JobsComponent implements OnInit, OnDestroy {
   isLoading: boolean = false;
 
   selectedJob: any = null;
+  asking = false;
+  private alerts = inject(BookingAlertsService);
+  requestTip(amount:number) {
+    const job = this.selectedJob;
+    this.asking = true;
+    this.bookingService.requestTip(job.id,amount).subscribe({
+      next: () => { job.requestedTip = amount; this.asking = false; },
+      error: () => { this.asking = false; window.alert('Tip request unavailable. Refresh the booking.'); }
+    });
+  }
   viewMode: 'DETAILS' | 'ARRIVED' | 'IN_PROGRESS' = 'DETAILS';
 
   // OTP Verification state
@@ -228,9 +239,9 @@ export class JobsComponent implements OnInit, OnDestroy {
   onDeclineJob(): void {
     if (this.selectedJob) {
       if (confirm('Are you sure you want to decline this job?')) {
-        this.bookingService.rejectOffer(this.selectedJob.id, 'Declined by driver').subscribe({
+        this.bookingService.withdraw(this.selectedJob.id).subscribe({
           next: () => {
-            alert('Job declined.');
+            this.alerts.notify('OFFER_DECLINED', this.selectedJob.id);
             this.selectedJob = null;
             this.loadBookings();
           },

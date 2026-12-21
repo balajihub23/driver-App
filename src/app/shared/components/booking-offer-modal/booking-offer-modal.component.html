@@ -46,7 +46,7 @@
                 <strong class="attr-value">{{ offerData.pickupLocation || 'Nearby Site' }}</strong>
               </div>
             </div>
-            <span class="distance-badge">{{ offerData.distance || '2.4 km' }}</span>
+            <span class="distance-badge">{{ offerData.distance || 'Nearby' }}</span>
           </div>
 
           @if (offerData.dropLocation) {
@@ -66,7 +66,7 @@
               <span class="attr-icon yellow-icon">🚜</span>
               <div class="attr-text-box">
                 <span class="attr-label">Vehicle / Machinery</span>
-                <strong class="attr-value">{{ offerData.productName || 'Standard' }}</strong>
+                <strong class="attr-value">{{ offerData.rawPayload?.workType || offerData.productName || 'Standard' }}</strong>
               </div>
             </div>
             <span class="booking-type-badge">{{ offerData.rawPayload?.bookingType || 'RIDE' }}</span>
@@ -190,7 +190,7 @@
           }
           <div class="summary-row">
             <span class="lbl">🛠️ Vehicle</span>
-            <strong class="val">{{ offerData.productName || 'Standard' }}</strong>
+            <strong class="val">{{ offerData.rawPayload?.workType || offerData.productName || 'Standard' }}</strong>
           </div>
           <div class="summary-row">
             <span class="lbl">💳 Estimated Earning</span>
