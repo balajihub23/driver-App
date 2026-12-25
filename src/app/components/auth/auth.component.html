@@ -24,6 +24,13 @@
         <h2 class="welcome-heading">Welcome</h2>
         <p class="welcome-subtitle">Enter your mobile number to continue</p>
 
+        <div class="login-roles" role="group" aria-label="Account type">
+          @for (role of ['DRIVER', 'FLEET_OWNER']; track role) {
+            <button type="button" [attr.aria-pressed]="loginRole === role" (click)="loginRole = role">
+              {{ role === 'DRIVER' ? 'Driver' : 'Fleet owner' }}
+            </button>
+          }
+        </div>
         <div class="input-group">
           <label class="form-label-bold">Mobile Number</label>
           <div class="phone-input-row">

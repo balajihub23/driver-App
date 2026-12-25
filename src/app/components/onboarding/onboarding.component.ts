@@ -1,5 +1,6 @@
+import { OptionPicker, FitMenu } from '../../shared/option-picker';
 import { validEmail } from '../../core/email-validation';
-import { Component, Input, Output, EventEmitter, inject, OnInit, HostListener, ElementRef, PLATFORM_ID } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, Output, EventEmitter, inject, OnInit, HostListener, ElementRef, PLATFORM_ID } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -25,7 +26,7 @@ export type OnboardingStep =
 @Component({
   selector: 'app-onboarding',
   standalone: true,
-  imports: [CommonModule, FormsModule, ImageUploadModalComponent],
+  imports: [OptionPicker, FitMenu, CommonModule, FormsModule, ImageUploadModalComponent],
   templateUrl: './onboarding.component.html',
   styleUrl: './onboarding.component.scss'
 })
@@ -59,8 +60,7 @@ export class OnboardingComponent implements OnInit {
 
   get isFleetOwner(): boolean {
     const savedRole = isPlatformBrowser(this.platformId) ? localStorage.getItem('selectedRole') : '';
-    const savedOpType = isPlatformBrowser(this.platformId) ? localStorage.getItem('operationType') : '';
-    return savedRole === 'FLEET_OWNER' || savedOpType === 'FLEET' || this.formData.operationType === 'FLEET';
+    return savedRole === 'FLEET_OWNER';
   }
 
   formData = {
@@ -166,8 +166,6 @@ export class OnboardingComponent implements OnInit {
   }
   dynamicVehicleTypes: VehicleType[] = [];
   dynamicMachineryModels: any[] = [];
-  machinerySubTabs: string[] = ['Backhoe', 'Excavator', 'Cranes', 'Bulldozer'];
-  activeMachineryTab: string = 'Backhoe';
 
   fallbackVehicleTypes = [
     { id: 1, name: 'Car', icon: '🚗', description: 'Drive passengers' },
@@ -202,7 +200,6 @@ export class OnboardingComponent implements OnInit {
     this.selectedModel = undefined;
     this.formData.machineryModel = '';
     this.dynamicMachineryModels = [];
-    this.machinerySubTabs = [];
     this.vehicleError = '';
     this.formData.vehicleType = vType.name;
     if (vType.models && vType.models.length > 0) {
@@ -213,10 +210,8 @@ export class OnboardingComponent implements OnInit {
   buildMachineryModelsFromType(vType: VehicleType): void {
     if (!vType.models || vType.models.length === 0) return;
     const list: any[] = [];
-    const tabsSet = new Set<string>();
 
     vType.models.forEach(m => {
-      tabsSet.add(m.name);
       if (m.subModels && m.subModels.length > 0) {
         m.subModels.forEach(sm => {
           list.push({
@@ -238,13 +233,8 @@ export class OnboardingComponent implements OnInit {
       }
     });
 
-    if (list.length > 0) {
-      this.dynamicMachineryModels = list;
-    }
-    if (tabsSet.size > 0) {
-      this.machinerySubTabs = Array.from(tabsSet);
-      this.chooseModelGroup(this.machinerySubTabs[0]);
-    }
+    this.dynamicMachineryModels = list;
+    this.selectedModel = list[0];
   }
 
   buildMachineryModelsFromCatalog(types: VehicleType[]): void {
@@ -254,14 +244,6 @@ export class OnboardingComponent implements OnInit {
     this.buildMachineryModelsFromType(machineryType);
   }
 
-  chooseModelGroup(tab: string): void {
-    this.activeMachineryTab = tab;
-    this.selectedModel = this.filteredMachineryModels[0];
-  }
-
-  get filteredMachineryModels(): any[] {
-    return this.dynamicMachineryModels.filter(m => m.sub === this.activeMachineryTab);
-  }
 
   getVehicleIcon(typeName: string): string {
     const lower = (typeName || '').toLowerCase();
@@ -319,8 +301,9 @@ export class OnboardingComponent implements OnInit {
           }
 
           if (profile.phone) {
-            const isSamePhone = !this.phone || this.phone.trim() === profile.phone.trim();
+            const isSamePhone = !this.phone || this.phone.replace(/\D/g, '').slice(-10) === profile.phone.replace(/\D/g, '').slice(-10);
             if (isSamePhone) {
+              this.phone = profile.phone;
               if (profile.id) this.createdDriverId = profile.id;
 
               // Preserve locally typed values when navigating back
@@ -363,78 +346,73 @@ export class OnboardingComponent implements OnInit {
 
   ensureDriverRegistered(callback?: () => void): void {
     const roleFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('selectedRole') : 'DRIVER';
-    const opTypeFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('operationType') : 'OWN';
 
     const payload = {
-      fullName: this.formData.fullName || 'Driver',
+      fullName: this.formData.fullName.trim(),
       phone: this.phone || '',
       email: this.formData.email || '',
-      experience: this.formData.experience || '3-5 years',
+      experience: this.formData.experience || undefined,
       city: this.formData.city || 'Chennai',
       preferredLanguage: this.formData.language || 'English',
-      operationType: this.formData.operationType || opTypeFromStorage || 'OWN',
+      operationType: this.isFleetOwner ? 'FLEET' : this.formData.operationType,
       selectedRole: roleFromStorage || 'DRIVER',
       selectedVehicleType: this.formData.vehicleType || undefined,
       selectedMachineryModel: this.formData.machineryModel || undefined,
       partnerType: 'DRIVER'
     };
 
-    if (this.createdDriverId) {
-      this.driverService.updateProfile(payload).subscribe({
-        next: () => { if (callback) callback(); },
-        error: () => { if (callback) callback(); }
-      });
-      return;
-    }
-
-    this.authService.registerDriverPartner(payload).subscribe({
-      next: (res) => {
-        const data = res?.data || res;
-        if (data && data.id) {
-          this.createdDriverId = data.id;
+    if (this.loading) return;
+    this.loading = true;
+    this.saveError = '';
+    const request = this.driverService.updateProfile(payload);
+    const failed = (message: string) => {
+      this.loading = false;
+      if (/email/i.test(message)) {
+        this.emailError = message;
+        this.currentStep = 'PROFILE_FORM';
+      } else this.saveError = message;
+      this.view.markForCheck();
+    };
+    request.subscribe({
+      next: res => {
+        if (res?.success === false) return failed(res.message || 'Could not save profile.');
+        this.loading = false;
+        const saved = res?.data || res;
+        if (!saved?.id || saved.fullName !== payload.fullName || !saved.phone ||
+            (this.phone && saved.phone.replace(/\D/g, '').slice(-10) !== this.phone.replace(/\D/g, '').slice(-10))) {
+          return failed('Could not verify your saved profile. Sign in again and retry.');
         }
-        if (callback) callback();
+        this.phone = saved.phone;
+        this.createdDriverId = saved.id;
+        callback?.();
+        this.view.markForCheck();
       },
-      error: () => {
-        if (callback) callback();
-      }
+      error: err => failed(err.error?.message || 'Could not save profile. Please retry.')
     });
   }
 
-  emailInvalid = false;
+  private readonly view = inject(ChangeDetectorRef);
+  emailError = '';
+  saveError = '';
+
+  validateEmail(value: string): void {
+    const email = (value || '').trim();
+    this.emailError = !email ? 'Email address is required.'
+      : !validEmail(email) ? 'Enter a valid email address, such as name@example.com.' : '';
+  }
 
   onProfileFormNext(): void {
     this.formData.email = (this.formData.email || '').trim();
-    this.emailInvalid = !!this.formData.email && !validEmail(this.formData.email);
-    if (this.emailInvalid) return;
-    const roleFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('selectedRole') : 'DRIVER';
-    const opTypeFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('operationType') : 'OWN';
-
-    const updatePayload = {
-      fullName: this.formData.fullName,
-      phone: this.phone || '',
-      email: this.formData.email,
-      city: this.formData.city || 'Chennai',
-      preferredLanguage: this.formData.language || 'English',
-      operationType: this.formData.operationType || opTypeFromStorage || 'OWN',
-      selectedRole: roleFromStorage || 'DRIVER'
-    };
-
+    this.formData.fullName = this.formData.fullName.trim();
+    if (!this.formData.fullName) return;
+    this.validateEmail(this.formData.email);
+    if (this.emailError) return;
     this.ensureDriverRegistered(() => {
-      this.driverService.updateProfile(updatePayload).subscribe({
-        next: () => {},
-        error: () => {}
-      });
+      this.currentStep = this.isFleetOwner ? 'BUSINESS_INFO' : 'VEHICLE_SELECTION';
     });
-
-    if (this.isFleetOwner) {
-      this.currentStep = 'BUSINESS_INFO';
-    } else {
-      this.currentStep = 'VEHICLE_SELECTION';
-    }
   }
 
-  businessValidationError: string = '';
+  businessValidationError = '';
 
   onBusinessInfoNext(): void {
     if (!this.formData.businessName || !this.formData.businessName.trim()) {
@@ -442,6 +420,7 @@ export class OnboardingComponent implements OnInit {
       return;
     }
     this.businessValidationError = '';
+    this.formData.operationType = 'FLEET';
     
     const updatePayload = {
       companyName: this.formData.businessName,
@@ -450,8 +429,7 @@ export class OnboardingComponent implements OnInit {
       address: `${this.formData.buildingAddress}, ${this.formData.streetAddress}, ${this.formData.businessState} - ${this.formData.businessPinCode}`
     };
 
-    this.driverService.updateProfile(updatePayload).subscribe({ next: () => {}, error: () => {} });
-    this.currentStep = 'DOCUMENT_CHECKLIST';
+    this.saveStep(updatePayload, 'DOCUMENT_CHECKLIST');
   }
 
   getStepTitle(): string {
@@ -470,6 +448,8 @@ export class OnboardingComponent implements OnInit {
   }
 
   goBack(): void {
+    if (this.loading) return;
+    this.saveError = '';
     if (this.currentStep === 'PROFILE_FORM') this.router.navigate(['/auth']);
     else if (this.currentStep === 'BUSINESS_INFO') this.currentStep = 'PROFILE_FORM';
     else if (this.currentStep === 'VEHICLE_SELECTION') this.currentStep = 'PROFILE_FORM';
@@ -498,20 +478,23 @@ export class OnboardingComponent implements OnInit {
   saveVehicleChoice(): void {
     if (this.loading) return;
     this.loading = true;
-    this.vehicleError = '';
+    this.saveError = '';
     this.formData.machineryModel = this.selectedModel?.name || '';
     this.driverService.updateProfile({
       ...this.vehicleIds,
+      experience: this.formData.experience,
       selectedVehicleType: this.formData.vehicleType,
       selectedMachineryModel: this.formData.machineryModel
     }).subscribe({
       next: () => {
         this.loading = false;
         this.currentStep = 'OPERATION_TYPE';
+        this.view.markForCheck();
       },
       error: err => {
         this.loading = false;
-        this.vehicleError = err.error?.message || 'Could not save your vehicle. Retry.';
+        this.saveError = err.error?.message || 'Could not save your vehicle. Please retry.';
+        this.view.markForCheck();
       }
     });
   }
@@ -523,13 +506,26 @@ export class OnboardingComponent implements OnInit {
     const updatePayload = {
       operationType: this.formData.operationType
     };
-    this.driverService.updateProfile(updatePayload).subscribe({ next: () => {}, error: () => {} });
+    this.saveStep(updatePayload, this.formData.operationType === 'FLEET' ? 'FLEET_INFO' : 'DOCUMENT_CHECKLIST');
+  }
 
-    if (this.formData.operationType === 'FLEET') {
-      this.currentStep = 'FLEET_INFO';
-    } else {
-      this.currentStep = 'DOCUMENT_CHECKLIST';
-    }
+  private saveStep(payload: object, step: typeof this.currentStep): void {
+    if (this.loading) return;
+    this.loading = true;
+    this.saveError = '';
+    this.driverService.updateProfile(payload).subscribe({
+      next: res => {
+        this.loading = false;
+        if (res.success) this.currentStep = step;
+        else this.saveError = res.message || 'Could not save details.';
+        this.view.markForCheck();
+      },
+      error: err => {
+        this.loading = false;
+        this.saveError = err.error?.message || 'Could not save details. Please retry.';
+        this.view.markForCheck();
+      }
+    });
   }
 
   docValidationError: string = '';
@@ -539,7 +535,7 @@ export class OnboardingComponent implements OnInit {
     const hasPhoto = !!this.uploadedDocs['Profile Photo'];
     const hasPan = !!this.uploadedDocs['PAN Card'];
 
-    return hasAadhaar && hasPhoto && hasPan;
+    return hasAadhaar && hasPhoto && hasPan && (!this.isFleetOwner || !!this.uploadedDocs['Business Registration']);
   }
 
   onDocumentNext(): void {
@@ -553,9 +549,7 @@ export class OnboardingComponent implements OnInit {
 
   openUploadModal(docType: string): void {
     this.activeDocType = docType;
-    this.ensureDriverRegistered(() => {
-      this.showUploadModal = true;
-    });
+    this.showUploadModal = true;
   }
 
   onFileCaptured(file: File): void {
@@ -568,8 +562,9 @@ export class OnboardingComponent implements OnInit {
         next: res => {
           this.uploadedDocs[slot] = !!(res.success && res.data?.id);
           if (!this.uploadedDocs[slot]) this.docValidationError = 'Upload failed. Please retry.';
+          this.view.markForCheck();
         },
-        error: () => this.docValidationError = 'Upload failed. Please retry.'
+        error: () => { this.docValidationError = 'Upload failed. Please retry.'; this.view.markForCheck(); }
       });
     }
   }
@@ -577,7 +572,6 @@ export class OnboardingComponent implements OnInit {
   onCompleteRegistration(): void {
     this.loading = true;
     const roleFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('selectedRole') : 'DRIVER';
-    const opTypeFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('operationType') : 'OWN';
 
     const payload = {
       fullName: this.formData.fullName,
@@ -586,7 +580,7 @@ export class OnboardingComponent implements OnInit {
       experience: this.formData.experience,
       city: this.formData.businessCity || this.formData.city,
       preferredLanguage: this.formData.language,
-      operationType: this.formData.operationType || opTypeFromStorage || 'OWN',
+      operationType: this.isFleetOwner ? 'FLEET' : this.formData.operationType,
       selectedRole: roleFromStorage || 'DRIVER',
       partnerType: this.isFleetOwner ? 'CONTRACTOR' : 'DRIVER',
       companyName: this.formData.businessName,
@@ -601,13 +595,21 @@ export class OnboardingComponent implements OnInit {
     };
 
     this.authService.registerDriverPartner(payload).subscribe({
-      next: () => {
+      next: res => {
         this.loading = false;
+        if (!res?.success) {
+          this.saveError = res?.message || 'Submission failed. Please retry.';
+          this.view.markForCheck();
+          return;
+        }
+        this.driverService.clearAccess();
         this.currentStep = 'SUBMITTED';
+        this.view.markForCheck();
       },
-      error: () => {
+      error: err => {
         this.loading = false;
-        this.currentStep = 'SUBMITTED';
+        this.saveError = err.error?.message || 'Submission failed. Please retry.';
+        this.view.markForCheck();
       }
     });
   }

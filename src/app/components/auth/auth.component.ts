@@ -164,7 +164,13 @@ export class AuthComponent implements OnInit, OnDestroy {
     return this.otpDigits.every(d => d.trim().length === 1);
   }
 
+  loginRole = isPlatformBrowser(this.platformId) && localStorage.getItem('selectedRole') === 'FLEET_OWNER' ? 'FLEET_OWNER' : 'DRIVER';
+
   onVerifyOtp(): void {
+    if (this.loading) return;
+    localStorage.setItem('selectedRole', this.loginRole);
+    localStorage.setItem('operationType', this.loginRole === 'FLEET_OWNER' ? 'FLEET' : 'OWN');
+    this.driverService.clearAccess();
     if (!this.isOtpComplete()) {
       this.errorMessage = 'Please enter all 6 digits of the OTP code.';
       return;
@@ -177,30 +183,18 @@ export class AuthComponent implements OnInit, OnDestroy {
     this.authService.loginWithPhoneOtp(this.phoneNumber, otp).subscribe({
       next: (res) => {
         this.loading = false;
-        if (res && (res.success || res.accessToken || res.data?.accessToken)) {
+        if (res?.data?.accessToken) {
           this.checkDriverProfileAndNavigate();
-        } else if (res && res.message) {
-          const msg = (res.message || '').toLowerCase();
-          if (msg.includes('incomplete') || msg.includes('registration')) {
-            this.authService.clearSession();
-            this.router.navigate(['/onboarding'], { queryParams: { phone: this.phoneNumber } });
-          } else {
-            this.errorMessage = res.message;
-            this.otpDigits = ['', '', '', '', '', ''];
-          }
+        } else {
+          this.errorMessage = res?.message || 'Sign-in failed. Please retry.';
+          this.cdr.markForCheck();
         }
       },
-      error: (err) => {
+      error: err => {
         this.loading = false;
-        const msg = (err.error?.message || err.message || '').toLowerCase();
-
-        if (msg.includes('incomplete') || msg.includes('registration')) {
-          this.authService.clearSession();
-          this.router.navigate(['/onboarding'], { queryParams: { phone: this.phoneNumber } });
-        } else {
-          this.errorMessage = err.error?.message || err.message || 'Invalid OTP code entered. Please check and try again.';
-          this.otpDigits = ['', '', '', '', '', ''];
-        }
+        this.errorMessage = err.error?.message || 'Could not sign in. Check your code and retry.';
+        this.otpDigits = ['', '', '', '', '', ''];
+        this.cdr.markForCheck();
       }
     });
   }
@@ -223,7 +217,7 @@ export class AuthComponent implements OnInit, OnDestroy {
 
         // A profile is onboarded only if it's active/verified or pending verification WITH submitted details, and NOT DRAFT
         const isAlreadyOnboarded = profile && status !== 'DRAFT' && status !== 'INCOMPLETE' && status !== 'NEW' && (
-          status === 'ACTIVE' || 
+          status === 'BUSY' || status === 'ACTIVE' ||
           status === 'VERIFIED' || 
           status === 'APPROVED' || 
           vStatus === 'VERIFIED' || 
@@ -238,46 +232,8 @@ export class AuthComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.router.navigate(['/onboarding'], { queryParams: { phone: this.phoneNumber } });
-      }
-    });
-  }
-
-  onGoogleLogin(): void {
-    if (this.phoneNumber.length < 10) {
-      this.errorMessage = 'Please enter your 10-digit mobile number to continue with Google login.';
-      return;
-    }
-
-    this.loading = true;
-    this.errorMessage = '';
-
-    const googleEmail = `driver_${this.phoneNumber}@google.com`;
-    const googleName = `Google Driver (${this.phoneNumber.slice(-4)})`;
-
-    const payload = {
-      fullName: googleName,
-      phone: this.phoneNumber,
-      email: googleEmail,
-      status: 'PENDING_VERIFICATION'
-    };
-
-    // Check / Register as driver partner in partner_approvals
-    this.authService.registerDriverPartner(payload).subscribe({
-      next: (res) => {
-        this.loading = false;
-        this.router.navigate(['/dashboard']);
-      },
-      error: (err) => {
-        this.loading = false;
-        const msg = err.error?.message || err.message || '';
-        if (msg.includes('already exists') || msg.includes('exists')) {
-          // Account already exists with this phone or email -> execute existing login flow
-          this.onSendOtp();
-        } else {
-          // Fallback: Proceed with OTP login flow
-          this.onSendOtp();
-        }
+        this.errorMessage = 'Unable to load your profile. Please sign in again.';
+        this.cdr.markForCheck();
       }
     });
   }

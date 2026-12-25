@@ -24,6 +24,12 @@ export class AuthService {
 
   private checkSession(): void {
     if (isPlatformBrowser(this.platformId)) {
+      migrateStoredLocation();
+      // Vehicle lists come from the API. Retire the old write-only copies.
+      for (const key of ['rentron_driver_vehicles', 'rentron_shared_vehicles',
+        'admin_vehicles_list', 'driver_vehicle_completed', 'userRole']) {
+        localStorage.removeItem(key);
+      }
       const token = localStorage.getItem('accessToken');
       const userRaw = localStorage.getItem('userData');
       if (token && userRaw) {
@@ -73,7 +79,7 @@ export class AuthService {
   }
 
   registerDriverPartner(payload: any): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/api/v1/partners`, { ...payload, partnerType: 'DRIVER' });
+    return this.http.post<any>(`${this.baseUrl}/api/v1/partners`, { partnerType: 'DRIVER', ...payload });
   }
 
   logout(): Observable<any> {
@@ -91,7 +97,6 @@ export class AuthService {
     if (isPlatformBrowser(this.platformId)) {
       localStorage.setItem('accessToken', authData.accessToken);
       localStorage.setItem('refreshToken', authData.refreshToken);
-      localStorage.setItem('userRole', authData.role);
       localStorage.setItem('userData', JSON.stringify(authData.user));
     }
     this.currentUser.set(authData.user);
@@ -120,4 +125,19 @@ export class AuthService {
     this.alerts.session(userId);
   }
 
+}
+function migrateStoredLocation(): void {
+  const keys = ['driver_location_address', 'driver_location_lat', 'driver_location_lng'];
+  try {
+    const [address, lat, lng] = keys.map(key => localStorage.getItem(key));
+    if (!localStorage.getItem('driver_location_data') && address && lat && lng &&
+        Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
+      localStorage.setItem('driver_location_data', JSON.stringify({
+        address, latitude: Number(lat), longitude: Number(lng)
+      }));
+    }
+    keys.forEach(key => localStorage.removeItem(key));
+  } catch {
+    // Leave legacy data intact if storage is unavailable.
+  }
 }

@@ -3,20 +3,25 @@
     <!-- Top Header Bar -->
     <div class="nav-top-bar">
       <button class="btn-back" (click)="onCloseClick()">←</button>
-      <strong>Navigate to pickup</strong>
+      <strong>{{ driving ? 'Navigate to destination' : 'Navigate to pickup' }}</strong>
     </div>
+    @if (preview) {
+      <iframe title="Google Maps route" [src]="preview" referrerpolicy="strict-origin-when-cross-origin"
+        style="width:100%;flex:1;min-height:0;border:0;margin-top:66px"></iframe>
+    } @else { <div class="map-view-canvas"></div> }
     <div class="nav-bottom-sheet animate-slide-up">
-      <h2>Customer pickup</h2>
-      <p>{{ customerAddress || "Pickup pin from the booking" }}</p>
+      <h2>{{ driving ? 'Drop-off' : 'Customer pickup' }}</h2>
+      @if (driving && jobData.stopAddressText && !jobData.stopReached) { <p>Via {{ jobData.stopAddressText }}</p> }
+      <p>{{ customerAddress || "Booking pin" }}</p>
       @if (locating) {
         <p>Finding your location…</p>
       } @else if (directionsUrl) {
         <a class="google-route" [href]="directionsUrl" target="_blank" rel="noopener">Open in Google Maps ↗</a>
       } @else {
-        <p>Pickup location unavailable</p>
+        <p>Location unavailable</p>
       }
       <div class="nav-sheet-actions">
-        <button class="btn-arrived-flag" (click)="onArrivedClick()">
+        <button *ngIf="['ASSIGNED','ACCEPTED','DRIVER_ON_THE_WAY'].includes(jobData.status)" class="btn-arrived-flag" (click)="onArrivedClick()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a.487.487 0 0 0 .373-.483V5.441a.49.49 0 0 0-.616-.474l-3.218.758a9 9 0 0 1-6.086-.71l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5"/>
           </svg>

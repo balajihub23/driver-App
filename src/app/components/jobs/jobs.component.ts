@@ -1,3 +1,4 @@
+import { DriverService } from '../../core/services/driver.service';
 import { BookingAlertsService } from '../../core/services/booking-alerts.service';
 import { Component, OnInit, inject, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -132,7 +133,50 @@ export class JobsComponent implements OnInit, OnDestroy {
     });
   }
 
+  private driverApi = inject(DriverService);
+  private gpsWatch?: number;
+  private sendingGps = false;
+  private sentAt = 0;
+
+  private watchTrip(job: any): void {
+    if (!navigator.geolocation || this.gpsWatch != null ||
+        !['ASSIGNED','ACCEPTED','DRIVER_ON_THE_WAY','ARRIVED','STARTED','IN_PROGRESS'].includes(job.status)) return;
+    this.gpsWatch = navigator.geolocation.watchPosition(({coords}) => {
+      const trip = [this.selectedJob, ...this.jobs].find(x => x &&
+        ['ASSIGNED','ACCEPTED','DRIVER_ON_THE_WAY','ARRIVED','STARTED','IN_PROGRESS'].includes(x.status));
+      if (!trip) return;
+      const { latitude, longitude, accuracy } = coords;
+      if (!trip.stopReached && accuracy <= 100 && ['STARTED','IN_PROGRESS'].includes(trip.status) &&
+          trip.stopLatitude != null && trip.stopLongitude != null) {
+        const distance = 111195 * Math.hypot(latitude - trip.stopLatitude,
+          (longitude - trip.stopLongitude) * Math.cos(latitude * Math.PI / 180));
+        const key = 'near-stop-' + trip.id;
+        if (distance <= 200 && !sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          trip.nearStop = true;
+          navigator.vibrate?.([200,100,200]);
+          alert('Approaching stop · ' + (trip.stopAddressText || 'Within 200 m'));
+        }
+      }
+      if (this.sendingGps || Date.now() - this.sentAt < 5000) return;
+      this.sentAt = Date.now();
+      this.sendingGps = true;
+      this.driverApi.updateLocation(latitude, longitude, accuracy).subscribe({
+        error: () => this.sendingGps = false, complete: () => this.sendingGps = false
+      });
+    }, () => console.warn('Trip GPS unavailable'), {enableHighAccuracy:true, maximumAge:3000, timeout:15000});
+  }
+
+  markStopServed(): void {
+    const trip = this.selectedJob;
+    this.bookingService.completeStop(trip.id).subscribe({
+      next: () => trip.stopReached = true,
+      error: () => alert('Unable to mark the stop completed. Try again.')
+    });
+  }
+
   selectJob(job: any): void {
+    this.watchTrip(job);
     this.selectedJob = job;
     if (job.status === 'ARRIVED') {
       this.viewMode = 'ARRIVED';
@@ -460,67 +504,56 @@ export class JobsComponent implements OnInit, OnDestroy {
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     script.onload = () => callback();
-    script.onerror = (err) => console.error('Failed to load Razorpay script', err);
+    script.onerror = () => { this.isProcessingRazorpay = false; alert('Could not load checkout.'); };
     document.head.appendChild(script);
   }
 
   onCollectOnlineViaRazorpay(): void {
     if (!this.selectedJob) return;
+    const bookingId = this.selectedJob.id;
+    if (!bookingId || this.isProcessingRazorpay) return;
     this.isProcessingRazorpay = true;
-    const finalAmount = this.selectedJob.finalFare || this.selectedJob.totalAmount || 274;
-
-    this.bookingService.getBookingSettings().subscribe({
-      next: (settingsRes) => {
-        const keyId = settingsRes?.data?.keyId || 'rzp_test_mGa2SfsXusZ9u7';
+    const failed = (message: string) => {
+      this.isProcessingRazorpay = false;
+      alert(message);
+    };
+    this.bookingService.createRazorpayOrder(bookingId).subscribe({
+      next: res => {
+        const order = res.data;
+        if (!res.success || !order?.orderId || !order.keyId) return failed('Checkout is unavailable.');
         this.loadRazorpayScript(() => {
-          this.isProcessingRazorpay = false;
-          const options: any = {
-            key: keyId,
-            amount: Math.round(finalAmount * 100),
-            currency: 'INR',
-            name: 'Rentron Platform',
-            description: 'Ride Fare #' + (this.selectedJob.bookingNumber || this.selectedJob.id),
-            prefill: {
-              name: this.selectedJob.customerName || 'Customer',
-              contact: this.selectedJob.customerPhone || '9876543210'
-            },
-            theme: { color: '#F59E0B' },
+          const checkout = new (window as any).Razorpay({
+            key: order.keyId, order_id: order.orderId, amount: order.amount, currency: order.currency,
+            name: 'Rentron', description: 'Booking ' + order.bookingNumber,
+            modal: { ondismiss: () => { this.isProcessingRazorpay = false; } },
             handler: (response: any) => {
-              if (response.razorpay_payment_id) {
-                this.bookingService.verifyPaymentSignature({
-                  bookingId: this.selectedJob.id,
-                  razorpayOrderId: response.razorpay_order_id || ('order_' + Date.now()),
-                  razorpayPaymentId: response.razorpay_payment_id,
-                  razorpaySignature: response.razorpay_signature || 'mock_sig'
-                }).subscribe({
-                  next: (verifyRes) => {
-                    this.showPaymentModal = false;
-                    this.selectedJob.status = 'COMPLETED';
-                    this.selectedJob.paymentStatus = 'PAID';
-                    this.clearTimer();
-                    this.viewMode = 'DETAILS';
-                    alert('Online payment verified! Ride completed successfully.');
-                    this.loadBookings();
-                  },
-                  error: () => {
-                    this.showPaymentModal = false;
-                    this.selectedJob.status = 'COMPLETED';
-                    this.clearTimer();
-                    this.viewMode = 'DETAILS';
-                    this.loadBookings();
-                  }
-                });
-              }
+              if (response.razorpay_order_id !== order.orderId || !response.razorpay_payment_id || !response.razorpay_signature)
+                return failed('Incomplete payment response. Check payment status before retrying.');
+              this.bookingService.verifyPaymentSignature({
+                bookingId, razorpayOrderId: order.orderId, razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature
+              }).subscribe({
+                next: result => {
+                  this.isProcessingRazorpay = false;
+                  if (!result.success) return failed('Verification pending. Check payment status.');
+                  if (this.selectedJob?.id !== bookingId) return;
+                  this.showPaymentModal = false;
+                  this.selectedJob.paymentStatus = 'PAID';
+                  this.selectedJob.status = 'COMPLETED';
+                  this.clearTimer();
+                  this.viewMode = 'DETAILS';
+                  const proof = this.pendingProofUpload;
+                  this.pendingProofUpload = null;
+                  if (proof) proof(); else this.loadBookings();
+                },
+                error: () => failed('Unable to verify payment. Check payment status before retrying.')
+              });
             }
-          };
-          const rzp = new (window as any).Razorpay(options);
-          rzp.open();
+          });
+          checkout.open();
         });
       },
-      error: () => {
-        this.isProcessingRazorpay = false;
-        alert('Could not initialize payment gateway.');
-      }
+      error: err => failed(err.error?.message || 'Checkout is unavailable.')
     });
   }
 
@@ -593,6 +626,7 @@ export class JobsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.gpsWatch != null) navigator.geolocation.clearWatch(this.gpsWatch);
     this.clearTimer();
   }
 }

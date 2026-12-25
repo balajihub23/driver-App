@@ -62,6 +62,10 @@ export class BookingService {
     return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/bookings/${bookingId}/arriving`, null);
   }
 
+  completeStop(id: number): Observable<any> {
+    return this.http.post(this.baseUrl + '/api/v1/drivers/me/bookings/' + id + '/stop-completed', null);
+  }
+
   markArrived(bookingId: number): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/bookings/${bookingId}/arrived`, null);
   }
@@ -80,6 +84,10 @@ export class BookingService {
 
   confirmCashPayment(bookingId: number): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/api/v1/payments/cash-received`, { bookingId });
+  }
+
+  createRazorpayOrder(bookingId: number | string): Observable<any> {
+    return this.http.post<any>(this.baseUrl + '/api/v1/payments/create-order', { bookingId });
   }
 
   verifyPaymentSignature(payload: {

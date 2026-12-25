@@ -45,9 +45,38 @@ export class DashboardComponent implements OnInit, OnDestroy {
   authService = inject(AuthService);
   paymentService = inject(PaymentService);
   router = inject(Router);
+  fleet: any[] = [];
+  fleetError = false;
+  vehicleApproved = false;
+  get owner() { return this.driverProfile?.selectedRole === 'FLEET_OWNER'; }
+  get driverApproved() { return ['ACTIVE','APPROVED','ONLINE','OFFLINE','BUSY','VERIFIED'].includes(this.driverProfile?.status); }
+  get setupPercent() {
+    return 25 * (Number(!!this.driverProfile?.fullName && !!this.driverProfile?.email)
+        + Number(this.driverApproved) + Number(this.hasCompletedVehicleDetails) + Number(this.vehicleApproved));
+  }
+  get liveFleet() { return this.fleet.filter(v => v.liveJob); }
+  get idleFleet() { return this.fleet.filter(v => v.state === 'Available'); }
+  get onlineFleet() { return this.fleet.filter(v => v.online && !v.liveJob).length; }
+  get fleetTrips() { return this.fleet.reduce((n,v)=>n+v.trips,0); }
+  get fleetEarnings() { return this.fleet.reduce((n,v)=>n+v.earnings,0); }
+  showFleet(section = 'vehicles', vehicle?: number) {
+    this.router.navigate(['/profile'], {queryParams:{tab:'fleet', section, vehicle, live: section==='operators' && vehicle ? true : undefined}});
+  }
+  private fleetTimer?: Subscription;
+  private fleetRequest?: Subscription;
+  refreshFleet() {
+    if (this.fleetRequest && !this.fleetRequest.closed) return;
+    this.fleetTimer ??= interval(30000).subscribe(() => {
+      if (this.owner && !document.hidden) this.refreshFleet();
+    });
+    this.fleetError = false;
+    this.fleetRequest = this.http.get<any[]>(environment.serverApi + '/api/v1/vehicles/fleet').subscribe({
+      next: rows => this.fleet = rows.filter(r=>r.owner), error: () => { this.fleet = []; this.fleetError = true; }
+    });
+  }
   http = inject(HttpClient);
 
-  hasCompletedVehicleDetails: boolean = true;
+  hasCompletedVehicleDetails: boolean = false;
   showVerificationModal: boolean = false;
   supportPhone: string = '+91 98765 43210';
   supportEmail: string = 'support@rentron.in';
@@ -111,6 +140,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   incomingOfferData: any = null;
   showNavModal: boolean = false;
   private pollOffersSub?: Subscription;
+  private offerRequest?: Subscription;
+  private destroyed = false;
 
   private getDismissedOfferBookingIds(): Set<number> {
     try {
@@ -227,6 +258,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
         const profile = (res && res.success && res.data) ? res.data : (res && res.phone ? res : null);
         if (profile) {
           this.driverProfile = profile;
+          if (this.owner) {
+            this.isOnline = false;
+            this.refreshFleet();
+            return;
+          }
           if (profile.city && (this.currentLocation === 'Auto-detecting...' || !this.currentLocation)) {
             this.currentLocation = profile.city;
           }
@@ -412,7 +448,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   startOfferPolling(): void {
-    this.stopOfferPolling();
+    if (this.destroyed || this.pollOffersSub || !this.isApproved) return;
     this.checkPendingOffers();
     this.pollOffersSub = interval(4000).subscribe(() => {
       if (this.isOnline && !this.showIncomingOffer && !this.activeJob) {
@@ -422,6 +458,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   stopOfferPolling(): void {
+    this.offerRequest?.unsubscribe();
     if (this.pollOffersSub) {
       this.pollOffersSub.unsubscribe();
       this.pollOffersSub = undefined;
@@ -430,7 +467,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   checkPendingOffers(): void {
     if (!this.isOnline || this.showIncomingOffer || this.activeJob) return;
-    this.bookingService.getMyOffers().subscribe({
+    if (this.destroyed || !this.isApproved || (this.offerRequest && !this.offerRequest.closed)) return;
+    this.offerRequest = this.bookingService.getMyOffers().subscribe({
       next: (res) => {
         const offers = (res && res.success && Array.isArray(res.data)) ? res.data : (Array.isArray(res) ? res : []);
         if (offers.length > 0 && this.isOnline && !this.showIncomingOffer && !this.activeJob) {
@@ -521,6 +559,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (!this.authService.getAccessToken()) return;
     this.http.get<any>(environment.serverApi + '/api/v1/vehicles/me').subscribe({
       next: res => {
+        this.vehicleApproved = Array.isArray(res?.data) && res.data.some((v:any)=>['APPROVED','ACTIVE'].includes(v.status));
         this.hasCompletedVehicleDetails = Array.isArray(res?.data) && res.data.some((v: any) =>
           ['APPROVED','ACTIVE'].includes(v.status?.toUpperCase()) ||
           (['UNDER_REVIEW','PENDING_VERIFICATION','UNDER REVIEW'].includes(v.status?.toUpperCase()) &&
@@ -532,6 +571,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.fleetTimer?.unsubscribe();
+    this.fleetRequest?.unsubscribe();
+    this.destroyed = true;
+    this.stopOfferPolling();
     this.stopLocationPolling();
     if (this.wsSubscription) {
       this.wsSubscription.unsubscribe();

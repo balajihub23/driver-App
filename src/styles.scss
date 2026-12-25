@@ -695,3 +695,10 @@ html, body {
     max-height: none !important;
   }
 }
+
+button.picker-trigger {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0;
+  text-align:left; cursor:pointer; font-family:inherit;
+  span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  &::after { content:''; width:7px; height:7px; flex:none; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); }
+}

@@ -9,16 +9,25 @@
   <main class="profile-content animate-fade-in">
     <!-- Dark Hero Card -->
     <div class="profile-hero-card">
+      @if (profileLoading) {
+        <div class="profile-wait" role="status">Loading profile…</div>
+      } @else if (!driverProfile) {
+        <div class="profile-wait" role="alert">
+          Profile unavailable
+          <button type="button" (click)="loadProfile()">Retry</button>
+        </div>
+      } @else {
       <div class="hero-top">
         <div class="avatar-wrapper" (click)="openProfilePhotoScreen()">
-          <img [src]="editForm.profilePhotoUrl || 'assets/images/default-avatar.png'" alt="Driver Avatar"
-            class="avatar-img"
-            (error)="avatarImg.src='https://ui-avatars.com/api/?name=' + editForm.fullName + '&background=333&color=fff'"
-            #avatarImg />
+          @if (avatarPhoto; as photo) {
+          <img [src]="photo" alt="Driver" class="avatar-img" (error)="failedPhotoUrl = photo" />
+        } @else {
+          <span class="avatar-img avatar-initials notranslate" translate="no">{{ profileInitials }}</span>
+        }
           <button class="camera-btn" title="Change Photo">📷</button>
         </div>
         <div class="hero-info">
-          <h3 class="driver-name notranslate" notranslate translate="no">{{ driverProfile?.fullName || editForm.fullName || 'Driver' }}</h3>
+          <h3 class="driver-name notranslate" notranslate translate="no">{{ profileName }}</h3>
           <p class="driver-role">{{ driverProfile?.selectedMachineryModel || driverProfile?.role || 'Driver Partner' }}
           </p>
           @if (driverProfile?.phone || editForm.phone) {
@@ -34,7 +43,7 @@
           <span class="m-lbl">Jobs</span>
         </div>
         <div class="metric-card">
-          <span class="m-val">⭐ {{ driverProfile?.rating || '5.0' }}</span>
+          <span class="m-val">⭐ {{ driverProfile?.rating ?? '—' }}</span>
           <span class="m-lbl">Rating</span>
         </div>
         <div class="metric-card">
@@ -42,6 +51,7 @@
           <span class="m-lbl">Experience</span>
         </div>
       </div>
+      }
     </div>
 
     <!-- Section: ACCOUNT -->
@@ -168,7 +178,7 @@
 
   <!-- ==================== VIEW 2: PERSONAL INFORMATION ==================== -->
   @if (currentView === 'PERSONAL_INFO') {
-  <header class="sub-header">
+  <header class="sub-header personal-header">
     <button class="btn-back" (click)="navigateTo('MAIN')">‹</button>
     <h2>Personal Information</h2>
     <button class="btn-edit-icon" (click)="navigateTo('EDIT_PERSONAL_INFO')" title="Edit Profile">✏️</button>
@@ -176,9 +186,11 @@
 
   <main class="profile-content animate-fade-in">
     <div class="avatar-center-card">
-      <img
-        [src]="editForm.profilePhotoUrl || 'https://ui-avatars.com/api/?name=' + editForm.fullName + '&background=FFC107&color=000'"
-        alt="Driver" class="lg-avatar" />
+      @if (avatarPhoto; as photo) {
+          <img [src]="photo" alt="Driver" class="lg-avatar" (error)="failedPhotoUrl = photo" />
+        } @else {
+          <span class="lg-avatar avatar-initials notranslate" translate="no">{{ profileInitials }}</span>
+        }
     </div>
 
     <div class="info-card">
@@ -202,7 +214,7 @@
 
       <div class="info-field">
         <span class="field-lbl">Date of Birth</span>
-        <span class="field-val">{{ editForm.dob }}</span>
+        <span class="field-val">{{ editForm.dob | date:'dd MMM yyyy' }}</span>
       </div>
 
       <div class="info-field">
@@ -220,7 +232,7 @@
 
   <!-- ==================== VIEW 3: EDIT PERSONAL INFORMATION ==================== -->
   @if (currentView === 'EDIT_PERSONAL_INFO') {
-  <header class="sub-header">
+  <header class="sub-header personal-header">
     <button class="btn-back" (click)="navigateTo('PERSONAL_INFO')">‹</button>
     <h2>Edit Personal Information</h2>
     <span class="spacer"></span>
@@ -229,9 +241,11 @@
   <main class="profile-content animate-fade-in">
     <div class="avatar-center-card">
       <div class="avatar-wrapper" (click)="openProfilePhotoScreen()">
-        <img
-          [src]="editForm.profilePhotoUrl || 'https://ui-avatars.com/api/?name=' + editForm.fullName + '&background=FFC107&color=000'"
-          alt="Driver" class="lg-avatar" />
+        @if (avatarPhoto; as photo) {
+          <img [src]="photo" alt="Driver" class="lg-avatar" (error)="failedPhotoUrl = photo" />
+        } @else {
+          <span class="lg-avatar avatar-initials notranslate" translate="no">{{ profileInitials }}</span>
+        }
         <button class="camera-btn">📷</button>
       </div>
     </div>
@@ -274,18 +288,64 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Date of Birth</label>
-        <input type="date" class="form-input" [(ngModel)]="editForm.dob" />
+        <label class="form-label" for="birth-date">Date of Birth</label>
+        <button id="birth-date" class="form-input birth-trigger" type="button" aria-haspopup="dialog" (click)="openBirthDate(birthDialog)">
+          {{ editForm.dob ? (editForm.dob | date:'dd MMM yyyy') : 'Select date of birth' }}
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/>
+          </svg>
+        </button>
+        <dialog #birthDialog (cancel)="cancelBirthMenu($event,birthDialog)" class="birth-dialog" aria-labelledby="birth-title">
+          <h3 id="birth-title">Date of birth</h3>
+          <div class="birth-fields">
+            <div role="group" aria-label="Day">
+              <strong>Day</strong>
+              <button type="button" class="birth-select" [attr.aria-expanded]="birthMenu === 'Day'"
+                (click)="toggleBirthMenu('Day',birthDialog)">{{ birthDay || 'DD' }}</button>
+              <div class="birth-options" [hidden]="birthMenu !== 'Day'">
+                @for (item of birthDays; track item) {
+                  <button type="button" [attr.aria-pressed]="birthDay === item"
+                    (click)="birthDay = item; closeBirthMenu(birthDialog)">{{item}}</button>
+                }
+              </div>
+            </div>
+            <div role="group" aria-label="Month">
+              <strong>Month</strong>
+              <button type="button" class="birth-select" [attr.aria-expanded]="birthMenu === 'Month'"
+                (click)="toggleBirthMenu('Month',birthDialog)">{{ birthMonths[birthMonth-1] || 'MMM' }}</button>
+              <div class="birth-options" [hidden]="birthMenu !== 'Month'">
+                @for (item of birthMonths; track item) {
+                  <button type="button" [attr.aria-pressed]="birthMonth === $index + 1"
+                    (click)="birthMonth = $index + 1; checkDay(); closeBirthMenu(birthDialog)">{{item}}</button>
+                }
+              </div>
+            </div>
+            <div role="group" aria-label="Year">
+              <strong>Year</strong>
+              <button type="button" class="birth-select" [attr.aria-expanded]="birthMenu === 'Year'"
+                (click)="toggleBirthMenu('Year',birthDialog)">{{ birthYear || 'YYYY' }}</button>
+              <div class="birth-options" [hidden]="birthMenu !== 'Year'">
+                @for (item of birthYears; track item) {
+                  <button type="button" [attr.aria-pressed]="birthYear === item"
+                    (click)="birthYear = item; checkDay(); closeBirthMenu(birthDialog)">{{item}}</button>
+                }
+              </div>
+            </div>
+          </div>
+          @if(birthInFuture){<p role="alert">Choose today or an earlier date.</p>}
+          <div class="birth-actions">
+            <button type="button" (click)="birthDialog.close()">Cancel</button>
+            <button type="button" [disabled]="!birthDay || !birthMonth || !birthYear || birthInFuture" (click)="confirmBirthDate(birthDialog)">Confirm</button>
+          </div>
+        </dialog>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Gender</label>
-        <select class="form-input form-select" [(ngModel)]="editForm.gender">
-          <option value="" disabled>Select</option>
-          <option value="Male">Male</option>
-          <option value="Female">Female</option>
-          <option value="Other">Other</option>
-        </select>
+        <label class="form-label" for="gender">Gender</label>
+        <button id="gender" type="button" class="form-input form-select picker-trigger" aria-haspopup="dialog" (click)="genderPicker.open()">
+          {{editForm.gender || 'Select'}}
+        </button>
+        <app-option-picker #genderPicker label="Gender" [choices]="['Male','Female','Other']" [(value)]="editForm.gender"/>
       </div>
 
       <div class="form-group">
@@ -603,8 +663,8 @@
 
   <!-- ==================== VIEW 9: VEHICLE DETAILS / READ-ONLY STATUS (SCREENSHOT 2 & 5) ==================== -->
   @if (currentView === 'VEHICLE_DETAILS' && selectedVehicle) {
-  <header class="sub-header">
-    <button class="btn-back" (click)="navigateTo('MY_VEHICLES')">‹</button>
+  <header class="sub-header vehicle-header">
+    <button class="btn-back" (click)="vehicleBack()">‹</button>
     <h2>Vehicle Details</h2>
     @if (selectedVehicle.isActive || selectedVehicle.status === 'Active') {
       <span class="top-status-pill pill-active">● Active</span>
@@ -650,7 +710,7 @@
       @if (vehicleLocked(selectedVehicle)) {
       <dl class="verified-details">
         @if (selectedVehicle.vehicleName) { <dt>Vehicle</dt><dd>{{ selectedVehicle.vehicleName }}</dd> }
-        @if (selectedVehicle.machineryModel) { <dt>Model</dt><dd>{{ selectedVehicle.machineryModel }}</dd> }
+        @if (selectedVehicle.machineryModel && selectedVehicle.machineryModel !== selectedVehicle.vehicleName) { <dt>Model</dt><dd>{{ selectedVehicle.machineryModel }}</dd> }
         @if (selectedVehicle.regNumber) { <dt>Registration number</dt><dd>{{ selectedVehicle.regNumber }}</dd> }
         @if (selectedVehicle.mfgYear) { <dt>Manufacturing year</dt><dd>{{ selectedVehicle.mfgYear }}</dd> }
         @if (selectedVehicle.machineClass) { <dt>Class</dt><dd>{{ selectedVehicle.machineClass }}</dd> }
@@ -811,8 +871,10 @@
         <div class="doc-text-col">
           <strong>Vehicle insurance</strong>
           @if (selectedVehicle.documents?.insurance?.url) {
-            <button type="button" class="btn-reupload-sm" (click)="reuploadDocument('insurance')">Edit policy</button>
             <p>{{ getCleanDocName(selectedVehicle.documents?.insurance, 'Insurance.pdf') }}</p>
+            @if (!vehicleLocked(selectedVehicle)) {
+              <button type="button" class="policy-edit" (click)="reuploadDocument('insurance')">Edit policy</button>
+            }
           } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
             <p class="red-text">❶ Rejected • Expired or blurry document</p>
           } @else {
@@ -877,192 +939,77 @@
     </div>
   </main>
   }
-  <!-- ==================== VIEW: FLEET MANAGEMENT (SCREENSHOT 4) ==================== -->
-  @if (currentView === 'FLEET') {
-  <header class="sub-header">
-    <h2>Fleet</h2>
-  </header>
-
-  <main class="profile-content animate-fade-in">
-    <!-- Top Segmented Control: Operators | Vehicles (Screenshot 4) -->
-    <div class="fleet-segmented-control" style="background: #f1f5f9; padding: 4px; border-radius: 24px; display: flex; gap: 4px; margin-bottom: 14px;">
-      <button type="button" [class.active]="fleetTab === 'OPERATORS'" (click)="fleetTab = 'OPERATORS'" style="flex: 1; padding: 10px; border-radius: 20px; border: none; font-weight: 700; font-size: 14px; cursor: pointer; transition: all 0.2s;" [style.background]="fleetTab === 'OPERATORS' ? '#ffffff' : 'transparent'" [style.color]="fleetTab === 'OPERATORS' ? '#0f172a' : '#64748b'" [style.box-shadow]="fleetTab === 'OPERATORS' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'">
-        Operators
-      </button>
-      <button type="button" [class.active]="fleetTab === 'VEHICLES'" (click)="fleetTab = 'VEHICLES'" style="flex: 1; padding: 10px; border-radius: 20px; border: none; font-weight: 700; font-size: 14px; cursor: pointer; transition: all 0.2s;" [style.background]="fleetTab === 'VEHICLES' ? '#ffffff' : 'transparent'" [style.color]="fleetTab === 'VEHICLES' ? '#0f172a' : '#64748b'" [style.box-shadow]="fleetTab === 'VEHICLES' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'">
-        Vehicles
-      </button>
-    </div>
-
-    <!-- OPERATORS TAB CONTENT (Screenshot 4) -->
-    @if (fleetTab === 'OPERATORS') {
-      <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
-        <select style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 12px; font-size: 13px; color: #334155; font-weight: 600;">
-          <option>Today ▾</option>
-          <option>This Week</option>
-          <option>This Month</option>
-        </select>
-      </div>
-
-      <div class="operators-list" style="display: flex; flex-direction: column; gap: 10px;">
-        @for (op of fleetOperatorsList; track op.id) {
-          <div class="operator-card" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-            <div style="display: flex; align-items: center; gap: 12px;">
-              <div style="position: relative; width: 44px; height: 44px;">
-                <img [src]="op.avatar" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover;" alt="avatar" />
-                <span [style.background]="op.status === 'ONLINE' ? '#10b981' : (op.status === 'BUSY' ? '#f59e0b' : '#94a3b8')" style="position: absolute; bottom: 0; right: 0; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #ffffff;"></span>
-              </div>
-              <div>
-                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #0f172a;">{{ op.name }}</h4>
-                <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">{{ op.onlineHours }} • {{ op.totalTrips }} total trips</p>
-              </div>
-            </div>
-            <div style="font-weight: 700; font-size: 14px; color: #0f172a;">
-              ₹ {{ op.earnings | number:'1.2-2' }}
-            </div>
-          </div>
+  @if (currentView === 'FLEET' && fleetOwner && operatorVehicle) {
+    <app-fleet-operator [vehicle]="operatorVehicle" [startLive]="startLive"
+      (closeView)="operatorVehicle=undefined;startLive=false;focusVehicle=undefined;openFleet()"/>
+  } @else if (currentView === 'FLEET') {
+    <header class="sub-header">
+      <button class="btn-back" aria-label="Back" (click)="router.navigate(['/dashboard'])">‹</button>
+      <h2>{{fleetOwner ? 'My fleet' : 'My assignments'}}</h2>
+      <button type="button" class="btn-back" (click)="openFleet()" aria-label="Refresh">↻</button>
+    </header>
+    <main class="profile-content fleet-list">
+      @if (fleetOwner) {
+        <div class="fleet-tabs">
+          <button [class.chosen]="fleetSection === 'operators'" (click)="fleetSection='operators';focusVehicle=undefined">Operators</button>
+          <button [class.chosen]="fleetSection === 'vehicles'" (click)="fleetSection='vehicles';focusVehicle=undefined">Vehicles</button>
+        </div>
+        @if (fleetSection === 'vehicles') {
+          <button class="btn-primary-yellow" (click)="navigateTo('MY_VEHICLES')">Manage vehicles</button>
+        } @else {
+          <p>Today · Assigned operators and invitations</p>
+          @for (op of fleetRows; track op.id) {
+            @if (op.operator) {
+              <button class="operator-row" (click)="openOperator(op.id,op.state)" [attr.aria-label]="(op.state==='Assigned'?'Operator details for ':'Invitation details for ')+op.operator">
+                <span class="initial" [class.duty]="op.liveJob" [class.available]="op.online && !op.liveJob">{{op.operator.slice(0,1)}}</span>
+                <span><strong>{{op.operator}}</strong>
+                  <small>{{op.state==='Invited'?'Invited':op.liveJob?'On duty':op.online?'Available':'Offline'}} · {{op.trips}} trips</small>
+                  <small>{{op.registration}}</small>
+                </span>
+                <b>₹{{op.earnings | number:'1.2-2'}} ›</b>
+              </button>
+            }
+          }
         }
-      </div>
-    }
-
-    <!-- VEHICLES TAB CONTENT -->
-    @if (fleetTab === 'VEHICLES') {
-      <div class="vehicles-list-grid" style="display: flex; flex-direction: column; gap: 10px;">
-        @for (v of vehiclesList; track v.id) {
-          <div class="fleet-vehicle-card" (click)="openFleetVehicleDetail(v)" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;">
-            <div style="display: flex; align-items: center; gap: 12px;">
-              <div style="width: 44px; height: 44px; background: #f8fafc; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px;">
-                🚜
-              </div>
-              <div>
-                <h4 style="margin: 0; font-size: 15px; font-weight: 700; color: #0f172a;">{{ v.vehicleName }}</h4>
-                <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">{{ v.category || 'Equipment' }} • <span style="font-weight: 600; color: #0f172a;">{{ v.regNumber || 'UNREGISTERED' }}</span></p>
-              </div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="status-pill" style="background: #fef3c7; color: #d97706; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;">
-                • {{ v.status || 'Idle' }}
-              </span>
-              <span style="color: #94a3b8; font-size: 18px;">›</span>
-            </div>
-          </div>
+      }
+      @if (fleetMessage) { <p role="alert">{{ fleetMessage }}</p> }
+      @if (fleetBusy) { <p role="status">Updating fleet…</p> }
+      @if (fleetSection === 'vehicles' || !fleetOwner) {
+      @if (focusVehicle) { <button (click)="focusVehicle=undefined">‹ All vehicles</button> }
+      @for (row of fleetRows; track row.id) {
+        @if (!focusVehicle || focusVehicle === row.id) {
+        <article>
+          <strong>{{ row.name }} · {{ row.registration }}</strong>
+          <span>{{ row.status }} · {{ row.state }}</span>
+          @if (focusVehicle) {
+            <small>{{row.year || 'Year unavailable'}} · {{row.vehicleClass || row.name}}</small>
+            @if (row.phone) { <a [href]="'tel:'+row.phone">Call {{row.phone}}</a> }
+            @if (row.email) { <a [href]="'mailto:'+row.email">{{row.email}}</a> }
+            @if (row.state === 'Invited') { <span>Invitation pending · Waiting for acceptance</span> }
+          } @else { <button class="secondary" (click)="focusVehicle=row.id">Details ›</button> }
+          @if (row.owner && row.operator) { <span>Driver · {{ row.operator }}</span> }
+          @if (row.owner && row.state === 'Available' && ['APPROVED','ACTIVE'].includes(row.status)) {
+            @if (inviteId === row.id) {
+              <label>Registered operator phone or email
+                <input type="text" maxlength="150" autocomplete="off" [(ngModel)]="inviteOperatorPhone">
+              </label>
+              <button [disabled]="fleetBusy" (click)="fleetAction(row.id,'invite')">Send invitation</button>
+            } @else {
+              <button (click)="inviteId = row.id; inviteOperatorPhone = ''">Invite driver</button>
+            }
+          } @else if (!row.owner && row.state === 'Invited') {
+            <button [disabled]="fleetBusy" (click)="fleetAction(row.id,'accept')">Accept vehicle</button>
+            <button class="secondary" [disabled]="fleetBusy" (click)="fleetAction(row.id,'decline')">Decline</button>
+          } @else if (row.state !== 'Available') {
+            <button class="secondary" [disabled]="fleetBusy" (click)="fleetAction(row.id,'release')">{{ row.state === 'Assigned' ? 'End assignment' : 'Cancel invitation' }}</button>
+          }
+        </article>
         }
-      </div>
-    }
-  </main>
-  }
-
-  <!-- ==================== VIEW: FLEET VEHICLE DETAILS - OPERATOR UNASSIGNED (SCREENSHOT 5) ==================== -->
-  @if (currentView === 'FLEET_VEHICLE_DETAIL') {
-  <header class="sub-header">
-    <button class="btn-back" (click)="currentView = 'FLEET'">‹</button>
-    <h2>Vehicle Details</h2>
-    <span class="spacer"></span>
-  </header>
-
-  <main class="profile-content animate-fade-in">
-    <!-- Vehicle Main Info Card -->
-    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-      <div style="display: flex; gap: 14px; align-items: center;">
-        <div style="width: 70px; height: 70px; background: #f1f5f9; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 36px; flex-shrink: 0;">
-          🚜
-        </div>
-        <div style="flex: 1;">
-          <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a;">{{ selectedFleetVehicle?.vehicleName || '—' }}</h3>
-          <p style="margin: 2px 0 6px 0; font-size: 13px; color: #64748b;">• {{ selectedFleetVehicle?.category || '—' }}</p>
-          <span style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; color: #0f172a;">
-            {{ selectedFleetVehicle?.regNumber || '—' }}
-          </span>
-        </div>
-      </div>
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 10px; border-top: 1px solid #f1f5f9;">
-        <span style="font-size: 11px; color: #94a3b8;">ID: 3DX-2023-889</span>
-        <span style="background: #f1f5f9; color: #475569; padding: 4px 12px; border-radius: 12px; font-size: 11px; font-weight: 700;">• Idle</span>
-      </div>
-    </div>
-
-    <!-- NO OPERATOR ASSIGNED WARNING CARD (Screenshot 5) -->
-    <div style="background: #fffbeb; border: 1px solid #fef3c7; border-radius: 16px; padding: 16px; margin-bottom: 16px;">
-      <div style="display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px;">
-        <div style="width: 42px; height: 42px; background: #fef3c7; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #d97706; flex-shrink: 0;">
-          👤+
-        </div>
-        <div style="flex: 1;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <strong style="font-size: 14px; color: #78350f; font-weight: 800;">NO OPERATOR ASSIGNED</strong>
-            <span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800;">ACTION REQUIRED</span>
-          </div>
-          <p style="margin: 6px 0 0 0; font-size: 12px; color: #92400e; line-height: 1.4;">
-            This vehicle is currently unassigned. Assign a certified operator or invite a driver to accept bookings and dispatch this machine.
-          </p>
-        </div>
-      </div>
-
-      <button type="button" (click)="openInviteOperatorModal()" style="width: 100%; padding: 12px; background: #ffc107; color: #000000; border: none; border-radius: 12px; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 2px 6px rgba(245,158,11,0.3);">
-        + Invite Operator Now
-      </button>
-    </div>
-
-    <!-- VEHICLE SPECIFICATIONS -->
-    <h4 style="font-size: 12px; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin: 0 0 10px 0;">VEHICLE SPECIFICATIONS</h4>
-
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
-      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
-        <span style="display: block; font-size: 11px; color: #64748b;">Model Year</span>
-        <strong style="font-size: 14px; color: #0f172a; font-weight: 700;">{{ selectedFleetVehicle?.mfgYear || '—' }}</strong>
-      </div>
-      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
-        <span style="display: block; font-size: 11px; color: #64748b;">Machine Class</span>
-        <strong style="font-size: 14px; color: #0f172a; font-weight: 700;">{{ selectedFleetVehicle?.machineClass || '—' }}</strong>
-      </div>
-    </div>
-
-    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; display: flex; align-items: center; gap: 12px;">
-      <div style="width: 36px; height: 36px; background: #ecfdf5; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #10b981; font-size: 18px;">
-        🛡️
-      </div>
-      <div>
-        <strong style="font-size: 13px; color: #0f172a; display: block;">RC & Insurance Valid</strong>
-        <span style="font-size: 11px; color: #64748b;">FC, Road Tax & Insurance active till Dec 2025</span>
-      </div>
-    </div>
-  </main>
-  }
-
-  <!-- INVITE OPERATOR MODAL POPUP -->
-  @if (showInviteOperatorModal) {
-    <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
-      <div style="background: #ffffff; border-radius: 20px; width: 100%; max-width: 400px; padding: 20px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-          <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a;">Invite Operator</h3>
-          <button type="button" (click)="closeInviteOperatorModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
-        </div>
-
-        <p style="font-size: 13px; color: #64748b; margin-top: 0; margin-bottom: 16px;">
-          Send a WebSocket & Push notification invite to a driver to assign them to {{ selectedFleetVehicle?.vehicleName || 'this vehicle' }}.
-        </p>
-
-        @if (inviteSuccessMessage) {
-          <div style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 14px;">
-            {{ inviteSuccessMessage }}
-          </div>
-        }
-
-        <div style="margin-bottom: 14px;">
-          <label style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 6px;">DRIVER PHONE NUMBER <span style="color: #ef4444;">*</span></label>
-          <input type="tel" [(ngModel)]="inviteOperatorPhone" placeholder="Enter 10-digit mobile number" style="width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; box-sizing: border-radius;" />
-        </div>
-
-        <div style="display: flex; gap: 10px;">
-          <button type="button" (click)="closeInviteOperatorModal()" style="flex: 1; padding: 12px; background: #f1f5f9; color: #475569; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer;">
-            Cancel
-          </button>
-          <button type="button" (click)="sendOperatorInvite()" [disabled]="isSendingInvitation" style="flex: 1; padding: 12px; background: #f59e0b; color: #000; border: none; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer;">
-            {{ isSendingInvitation ? 'Sending...' : 'Send Invite' }}
-          </button>
-        </div>
-      </div>
-    </div>
+      } @empty {
+        @if (!fleetBusy && !fleetMessage) { <p>No fleet vehicles or invitations yet.</p> }
+      }
+      }
+    </main>
   }
 
   <!-- ==================== VIEW 10: ADD VEHICLE STEP 1: CATEGORY & FETCH MODE (SCREENSHOT 3A) ==================== -->
@@ -1073,7 +1020,7 @@
     <span class="spacer"></span>
   </header>
 
-  <main class="profile-content animate-fade-in">
+  <main class="profile-content vehicle-choice animate-fade-in">
 
 
     <p class="step-subtitle">Choose the vehicle you want to add</p>
@@ -1132,7 +1079,7 @@
       }
     </div>
 
-    <div class="fixed-bottom-bar">
+    <div class="selection-footer">
       <button class="btn-primary-yellow" (click)="onContinueFromTypeView()">
         Continue ➔
       </button>
@@ -1148,23 +1095,11 @@
     <span class="spacer"></span>
   </header>
 
-  <main class="profile-content animate-fade-in">
+  <main class="profile-content vehicle-choice animate-fade-in">
     <p class="step-subtitle">Choose the specific {{ (newVehicle.category || 'vehicle').toLowerCase() }} model / equipment</p>
 
-    <!-- Category Filter Pills (DYNAMIC FROM ADMIN API) -->
-    <div class="subcat-filter-pills">
-      <button class="sub-pill" [class.active]="machinerySubCategoryFilter === 'All'"
-        (click)="filterModels('All')">All</button>
-      @if (dynamicModels.length > 0) {
-        @for (mod of dynamicModels; track mod.id) {
-          <button class="sub-pill" [class.active]="machinerySubCategoryFilter === mod.name"
-            (click)="filterModels(mod.name)">{{ mod.name }}</button>
-        }
-      }
-    </div>
-
     <div class="machinery-models-list">
-      @for (m of filteredMachineryModels; track m.id) {
+      @for (m of machineryModels; track m.id) {
       <div class="model-option-card" [class.selected]="isModelOptionSelected(m)" (click)="selectMachineryOption(m)">
         <div class="m-icon-box">
           <img [src]="isImageUrl(m.iconUrl) ? m.iconUrl : defaultVehicleImage" 
@@ -1173,7 +1108,7 @@
                [alt]="m.name || 'Vehicle'" />
         </div>
         <div class="m-info">
-          <h4>{{ m.name || 'Vehicle Model' }}</h4>
+          <h4>{{ m.subModelId && m.sub !== m.name ? m.sub + " · " : "" }}{{ m.name || 'Vehicle Model' }}</h4>
           <p>{{ m.specs || 'Standard specification' }}</p>
         </div>
         <div class="radio-circle"></div>
@@ -1181,7 +1116,7 @@
       }
     </div>
 
-    <div class="fixed-bottom-bar">
+    <div class="selection-footer">
       <button class="btn-primary-yellow" (click)="navigateTo(newVehicle.category === 'Machinery' ? 'ADD_VEHICLE_EXP' : 'ADD_VEHICLE_FORM')">Confirm Vehicle ➔</button>
     </div>
   </main>
@@ -1195,7 +1130,7 @@
     <span class="spacer"></span>
   </header>
 
-  <main class="profile-content animate-fade-in">
+  <main class="profile-content vehicle-choice animate-fade-in">
     <h3 class="exp-title">Tell us about your experience</h3>
     <p class="step-subtitle">How long have you been operating construction machinery?</p>
 
@@ -1210,7 +1145,7 @@
       }
     </div>
 
-    <div class="fixed-bottom-bar">
+    <div class="selection-footer">
       <button class="btn-primary-yellow" (click)="navigateTo('ADD_VEHICLE_FORM')">Continue ➔</button>
     </div>
   </main>
@@ -1218,9 +1153,9 @@
 
   <!-- ==================== VIEW 13: ADD VEHICLE FORM (SCREENSHOTS 2 & 5) ==================== -->
   @if (currentView === 'ADD_VEHICLE_FORM') {
-  <header class="sub-header">
+  <header class="sub-header vehicle-header">
     <button class="btn-back"
-      (click)="navigateTo(newVehicle.category === 'Machinery' ? 'ADD_VEHICLE_EXP' : 'ADD_VEHICLE_TYPE')">‹</button>
+      (click)="vehicleBack()">‹</button>
     <h2>Vehicle Details</h2>
     <span class="spacer"></span>
   </header>
@@ -1456,7 +1391,7 @@
         <p>Document must match the registered equipment details.</p>
       </div>
 
-      <button class="btn-primary-yellow" (click)="saveRcDocument()">Submit Document</button>
+      <div class="vehicle-submit"><button type="button" class="btn-primary-yellow" (click)="saveRcDocument()">Submit Document</button></div>
     </div>
   </main>
   }
@@ -1505,7 +1440,7 @@
           placeholder="Enter insurance provider" />
       </div>
 
-      <button class="btn-primary-yellow" (click)="saveInsuranceDocument()">Submit Document</button>
+      <div class="vehicle-submit"><button type="button" class="btn-primary-yellow" (click)="saveInsuranceDocument()">Submit Document</button></div>
     </div>
   </main>
   }
@@ -1553,7 +1488,7 @@
         <input type="text" class="form-input" [(ngModel)]="agreementForm.regNumber" placeholder="eg., TN 11 AK XXXX" />
       </div>
 
-      <button class="btn-primary-yellow" (click)="saveAgreementDocument()">Submit Document</button>
+      <div class="vehicle-submit"><button type="button" class="btn-primary-yellow" (click)="saveAgreementDocument()">Submit Document</button></div>
     </div>
   </main>
   }
@@ -1651,7 +1586,7 @@
       </div>
     </div>
 
-    <button class="btn-primary-yellow mt-4" (click)="savePhotosDocument()">Submit Document</button>
+    <div class="vehicle-submit"><button type="button" class="btn-primary-yellow" (click)="savePhotosDocument()">Submit Document</button></div>
   </main>
   }
 
@@ -1776,7 +1711,7 @@
               <div class="bank-menu-wrap">
                 <button class="bank-dots-btn" (click)="toggleBankMenu(acc.id, $event)" title="Options">⋮</button>
                 @if (openBankMenuId === acc.id) {
-                  <div class="bank-dropdown-menu">
+                  <div fitMenu class="bank-dropdown-menu">
                     @if (!acc.isPrimary && (!acc.status || acc.status === 'APPROVED' || acc.status === 'Approved')) {
                       <button class="dropdown-item" (click)="setPrimaryBank(acc.id)">Set as Primary</button>
                     }
@@ -1890,7 +1825,7 @@
   }
 
   <!-- Bottom Navigation -->
-  @if (currentView === 'MAIN') {
+  @if (currentView === 'MAIN' || currentView === 'FLEET') {
     <app-bottom-navigation></app-bottom-navigation>
   }
 

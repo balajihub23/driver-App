@@ -64,11 +64,11 @@ export class RazorPayComponent implements OnInit {
         if (res.success && res.data && res.data.keyId) {
           this.key = res.data.keyId;
         } else {
-          this.key = 'rzp_test_mockKey123';
+          this.key = '';
         }
       },
       error: () => {
-        this.key = 'rzp_test_mockKey123';
+        this.key = '';
       }
     });
   }
@@ -113,7 +113,7 @@ export class RazorPayComponent implements OnInit {
       this.openRazorpayModal({
         amount: amountInPaise,
         currency: 'INR',
-        keyId: this.key || 'rzp_test_mockKey123'
+        keyId: this.key || ''
       });
     }
   }

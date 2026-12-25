@@ -21,6 +21,7 @@ export class LocationService {
   private platformId = inject(PLATFORM_ID);
   private paymentService = inject(PaymentService);
 
+
   private cachedMapKey: string = '';
 
   getMapKey(): Observable<string> {
@@ -40,31 +41,18 @@ export class LocationService {
   saveLocationToStorage(location: LocationResult): void {
     if (isPlatformBrowser(this.platformId)) {
       const dataWithTime = { ...location, timestamp: Date.now() };
-      localStorage.setItem('driver_location_address', location.address);
-      localStorage.setItem('driver_location_lat', String(location.latitude));
-      localStorage.setItem('driver_location_lng', String(location.longitude));
       localStorage.setItem('driver_location_data', JSON.stringify(dataWithTime));
     }
   }
 
   getStoredLocation(): LocationResult | null {
-    if (isPlatformBrowser(this.platformId)) {
+    if (!isPlatformBrowser(this.platformId)) return null;
+    try {
       const raw = localStorage.getItem('driver_location_data');
-      if (raw) {
-        try {
-          return JSON.parse(raw);
-        } catch (e) {
-          // fallback to individual keys
-        }
-      }
-      const address = localStorage.getItem('driver_location_address');
-      const lat = localStorage.getItem('driver_location_lat');
-      const lng = localStorage.getItem('driver_location_lng');
-      if (address && lat && lng) {
-        return { address, latitude: Number(lat), longitude: Number(lng) };
-      }
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
     }
-    return null;
   }
 
   private ensureCordovaReady(): Promise<void> {

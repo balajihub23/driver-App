@@ -25,21 +25,13 @@ export class BottomNavigationComponent implements OnInit {
   supportEmail: string = 'support@rentron.in';
 
   ngOnInit(): void {
-    if (isPlatformBrowser(this.platformId)) {
-      const savedRole = localStorage.getItem('selectedRole');
-      const savedOpType = localStorage.getItem('operationType');
-      if (savedRole === 'FLEET_OWNER' || savedOpType === 'FLEET') {
-        this.isFleetDriver = true;
-      }
-    }
-
     this.driverService.accessProfile().subscribe({
       next: (res) => {
         const profile = (res && res.success && res.data) ? res.data : (res && res.phone ? res : null);
         if (profile) {
           const status = (profile.status || '').toUpperCase();
           this.isPendingVerification = profile.workEligible !== true;
-          if (profile.operationType === 'FLEET' || profile.role === 'FLEET_OWNER') {
+          if (profile.selectedRole === 'FLEET_OWNER' || profile.role === 'FLEET_OWNER') {
             this.isFleetDriver = true;
           }
         }

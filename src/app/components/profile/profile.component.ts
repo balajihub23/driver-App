@@ -1,6 +1,8 @@
+import { OptionPicker, FitMenu } from '../../shared/option-picker';
+import { FleetOperatorComponent } from './fleet-operator';
 import { validEmail } from '../../core/email-validation';
 import { forkJoin } from 'rxjs';
-import { Component, OnInit, inject, PLATFORM_ID, HostListener } from '@angular/core';
+import { Component, ChangeDetectorRef, OnInit, inject, PLATFORM_ID, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
@@ -16,7 +18,7 @@ import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { LogoutModalComponent } from '../../shared/components/logout-modal/logout-modal.component';
 
-import { VehicleMasterService, VehicleType, VehicleModel, VehicleSubModel } from '../../core/services/vehicle-master.service';
+import { VehicleMasterService, VehicleType, VehicleSubModel } from '../../core/services/vehicle-master.service';
 import { LanguageManagerService, GlobalAutoTranslateService, SupportedLanguage, LanguageSwitcherComponent } from '../../plugins/language-plugin';
 
 export type ProfileSubView =
@@ -119,7 +121,7 @@ export interface DriverVehicle {
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [
+  imports: [OptionPicker, FitMenu, FleetOperatorComponent,
     CommonModule,
     FormsModule,
     RouterModule,
@@ -132,6 +134,26 @@ export interface DriverVehicle {
   styleUrl: './profile.component.scss'
 })
 export class ProfileComponent implements OnInit {
+  failedPhotoUrl = '';
+
+  get avatarPhoto(): string {
+    const url = this.editForm.profilePhotoUrl?.trim();
+    return url && url !== this.failedPhotoUrl && !/^(?:https?:)?\/\/ui-avatars\.com\//i.test(url) ? url : '';
+  }
+
+  get profileName(): string {
+    return this.driverProfile?.fullName?.trim() || this.editForm.fullName?.trim() || 'Driver';
+  }
+
+  get profileInitials(): string {
+    const words = this.profileName.match(/[\p{L}\p{M}]+/gu) || [];
+    if (!words[0]) return '?';
+    const [first, second = ''] = Array.from(words[0]);
+    return first.toUpperCase() + (words.length > 1
+      ? Array.from(words[words.length - 1])[0].toUpperCase()
+      : second.toLowerCase());
+  }
+
   driverService = inject(DriverService);
   bookingService = inject(BookingService);
   authService = inject(AuthService);
@@ -148,7 +170,7 @@ export class ProfileComponent implements OnInit {
   get isFleetDriver(): boolean {
     const role = isPlatformBrowser(this.platformId) ? localStorage.getItem('selectedRole') : null;
     const opType = this.driverProfile?.operationType || (isPlatformBrowser(this.platformId) ? localStorage.getItem('operationType') : null);
-    return role === 'FLEET_OWNER' || opType === 'FLEET' || this.driverProfile?.role === 'FLEET_OWNER';
+    return (this.driverProfile?.selectedRole || role) !== 'FLEET_OWNER' && opType === 'FLEET';
   }
 
   getSafeUrl(url: string): SafeResourceUrl {
@@ -307,12 +329,10 @@ export class ProfileComponent implements OnInit {
 
   // Dynamic Vehicle Master Catalog
   dynamicVehicleTypes: VehicleType[] = [];
-  dynamicModels: VehicleModel[] = [];
   dynamicSubModels: VehicleSubModel[] = [];
   dynamicCatalog: VehicleType[] = [];
 
   // Add Vehicle Wizard State
-  machinerySubCategoryFilter: string = 'All';
   defaultVehicleImage: string = 'assets/images/no-vehicle-image.svg';
   machineryModels: any[] = [
     { id: 'jcb_3dx', name: 'JCB 3DX', sub: 'Backhoe', specs: 'Backhoe Loader • 74 HP • 1.0 m³', icon: '🚜', iconUrl: '', subModelId: 0, modelId: 0, typeId: 0 },
@@ -398,24 +418,15 @@ export class ProfileComponent implements OnInit {
   isFetchingVahan: boolean = false;
   vahanFetchMessage: string = '';
 
-  // Fleet Management State (Screenshots 4 & 5)
-  fleetTab: 'OPERATORS' | 'VEHICLES' = 'OPERATORS';
-  fleetOperatorsList = [
-    { id: 1, name: 'Khushnud N.', avatar: 'https://i.pravatar.cc/150?img=47', status: 'ONLINE', onlineHours: '11.08 hrs online', totalTrips: 9, earnings: 2224.04 },
-    { id: 2, name: 'Khushnud G.', avatar: 'https://i.pravatar.cc/150?img=32', status: 'ONLINE', onlineHours: '11.08 hrs online', totalTrips: 9, earnings: 2224.04 },
-    { id: 3, name: 'Khushnud U.', avatar: 'https://i.pravatar.cc/150?img=12', status: 'BUSY', onlineHours: '11.08 hrs online', totalTrips: 9, earnings: 2224.04 },
-    { id: 4, name: 'Khushnud Y.', avatar: 'https://i.pravatar.cc/150?img=68', status: 'OFFLINE', onlineHours: '01.08 hrs online', totalTrips: 9, earnings: 2224.04 }
-  ];
-
-  selectedFleetVehicle: any = null;
-  showInviteOperatorModal: boolean = false;
-  inviteOperatorPhone: string = '';
-  isSendingInvitation: boolean = false;
-  inviteSuccessMessage: string = '';
+  private fleetView = inject(ChangeDetectorRef);
+  fleetRows: {id:number; name:string; registration:string; status:string; owner:boolean; operator:string; state:string; phone:string; email:string; year:string; vehicleClass:string; online:boolean; trips:number; earnings:number; liveJob?:number}[] = [];
+  fleetBusy = false;
+  fleetMessage = '';
+  inviteId?: number;
+  inviteOperatorPhone = '';
 
   ngOnInit(): void {
     this.loadProfile();
-    this.loadPersistentVehicles();
     this.loadVehicleMasterCatalog();
 
     const activeLang = this.languageManager.getCurrentLanguage();
@@ -424,88 +435,125 @@ export class ProfileComponent implements OnInit {
       this.selectedLanguage = foundLang.name;
     }
     this.route.queryParams.subscribe(params => {
+      this.requestFleet = false;
+      this.pendingDetails = false;
+      this.fromDashboard = params['action'] === 'upload_rc';
+      this.fleetSection = params['section'] === 'operators' ? 'operators' : 'vehicles';
+      this.startLive=params['live']==='true';
+      this.operatorVehicle=this.fleetSection==='operators' ? Number(params['vehicle']) || undefined : undefined;
+      this.focusVehicle = Number(params['vehicle']) || undefined;
       if (params['tab'] === 'fleet' || params['view'] === 'FLEET') {
-        this.currentView = 'FLEET';
+        this.requestFleet = true;
+        this.routeFleet();
       } else if (params['tab'] === 'vehicles' || params['view'] === 'MY_VEHICLES') {
         this.currentView = 'MY_VEHICLES';
-        if (params['action'] === 'upload_rc' || params['action'] === 'add') {
-          setTimeout(() => {
-            this.applyOnboardingVehicleType();
-            // Only the RC shortcut may open an existing registered vehicle.
-            const blankVehicle = this.vehiclesList?.find(v => !this.vehicleLocked(v) && !v.regNumber?.trim());
-            const targetVehicle = blankVehicle || (params['action'] === 'upload_rc' ? this.vehiclesList?.[0] : null);
-            if (!targetVehicle && params['action'] === 'add') {
-              this.startAddVehicleFlow();
-              return;
-            }
-
-            if (targetVehicle) {
-              this.selectedVehicle = targetVehicle;
-              this.isEditingSelectedVehicle = true;
-              this.newVehicle.id = targetVehicle.id;
-              if (targetVehicle.category) this.newVehicle.category = targetVehicle.category;
-              if (targetVehicle.machineryModel) this.newVehicle.machineryModel = targetVehicle.machineryModel;
-              if (targetVehicle.vehicleName) this.newVehicle.vehicleName = targetVehicle.vehicleName;
-              if (targetVehicle.regNumber) this.newVehicle.regNumber = targetVehicle.regNumber;
-              this.currentView = 'VEHICLE_DETAILS';
-              if (params['action'] === 'upload_rc') {
-                this.openVehicleDocumentUpload('RC');
-              }
-            } else {
-              if (params['action'] === 'upload_rc') {
-                this.openVehicleDocumentUpload('RC');
-              } else {
-                this.currentView = 'ADD_VEHICLE_FORM';
-              }
-            }
-          }, 350);
-        }
+        this.pendingDetails = this.fromDashboard;
+        if (params['action'] === 'add') this.startAddVehicleFlow();
+        this.openRequestedVehicle();
+      } else if (!params['view'] && !params['tab']) {
+        this.currentView = 'MAIN';
       }
     });
   }
 
-  openFleetVehicleDetail(v: any): void {
-    this.selectedFleetVehicle = v;
-    this.currentView = 'FLEET_VEHICLE_DETAIL';
+  fromDashboard = false;
+  private pendingDetails = false;
+  private vehiclesLoaded = false;
+  private catalogLoaded = false;
+  private requestFleet = false;
+  openOperator(id:number,state:string){
+    if(state==='Assigned') {
+      this.startLive=false;
+      this.operatorVehicle=id;
+    } else {
+      this.fleetSection='vehicles';
+      this.focusVehicle=id;
+    }
+  }
+  operatorVehicle?:number;
+  startLive=false;
+  fleetSection = 'vehicles';
+  focusVehicle?: number;
+  get fleetOwner() { return this.driverProfile?.selectedRole === 'FLEET_OWNER'; }
+  private routeFleet() {
+    if (!this.requestFleet || !this.driverProfile?.id) return;
+    this.requestFleet = false;
+    if (this.fleetOwner || this.driverProfile.operationType === 'FLEET') this.openFleet();
+    else this.router.navigate(['/profile'], {replaceUrl:true});
+  }
+  private openRequestedVehicle() {
+    if (!this.pendingDetails || !this.vehiclesLoaded || !this.catalogLoaded || !this.driverProfile) return;
+    this.pendingDetails = false;
+    this.applyOnboardingVehicleType();
+    const profile = this.driverProfile;
+    const model = this.machineryModels.find(m => m.modelId === profile.vehicleModelId &&
+      (m.subModelId ?? null) === (profile.vehicleSubModelId ?? null));
+    if (model) this.selectMachineryOption(model);
+    const existing = this.vehiclesList.find(v => !this.vehicleLocked(v));
+    if (existing) {
+      this.selectedVehicle = existing;
+      this.isEditingSelectedVehicle = true;
+      this.currentView = 'VEHICLE_DETAILS';
+    } else if (this.vehiclesList.length) {
+      this.currentView = 'MY_VEHICLES';
+    } else {
+      if (!model && profile.vehicleModelId) Object.assign(this.newVehicle, {
+        vehicleTypeId: profile.vehicleTypeId, vehicleModelId: profile.vehicleModelId,
+        vehicleSubModelId: profile.vehicleSubModelId, vehicleName: profile.selectedMachineryModel,
+        machineryModel: profile.selectedMachineryModel
+      });
+      this.currentView = 'ADD_VEHICLE_FORM';
+    }
+    this.fleetView.markForCheck();
+  }
+  vehicleBack() {
+    if (this.fromDashboard) this.router.navigate(['/dashboard'], {replaceUrl:true});
+    else this.navigateTo(this.currentView === 'VEHICLE_DETAILS' ? 'MY_VEHICLES' : 'ADD_VEHICLE_TYPE');
+  }
+  private readonly fleetUrl = environment.serverApi + '/api/v1/vehicles';
+
+  openFleet(): void {
+    if (!this.fleetOwner && this.driverProfile?.operationType !== 'FLEET') return;
+    this.currentView = 'FLEET';
+    if (this.fleetBusy) return;
+    this.fleetMessage = '';
+    this.fleetBusy = true;
+    this.http.get<typeof this.fleetRows>(this.fleetUrl + '/fleet').subscribe({
+      next: rows => {
+        this.fleetRows = rows;
+        this.fleetBusy = false;
+        this.fleetView.markForCheck();
+      },
+      error: err => this.fleetFailure(err)
+    });
   }
 
-  openInviteOperatorModal(): void {
-    this.showInviteOperatorModal = true;
-    this.inviteSuccessMessage = '';
+  private fleetFailure(err: any): void {
+    this.fleetBusy = false;
+    this.fleetMessage = err.error?.message || 'Could not update fleet. Please refresh.';
+    this.fleetView.markForCheck();
   }
 
-  closeInviteOperatorModal(): void {
-    this.showInviteOperatorModal = false;
-    this.inviteOperatorPhone = '';
-    this.inviteSuccessMessage = '';
-  }
-
-  sendOperatorInvite(): void {
-    if (!this.inviteOperatorPhone || !this.inviteOperatorPhone.trim()) {
-      this.vehicleValidationError = 'Please enter a valid driver phone number.';
+  fleetAction(id: number, action: string): void {
+    if (this.fleetBusy) return;
+    if (action === 'release' && !confirm('End this assignment or cancel the pending invitation?')) return;
+    const phone = this.inviteOperatorPhone.trim().replace(/^\+91(?=\d{10}$)/, '');
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(phone);
+    if (action === 'invite' && !email && !/^[6-9][0-9]{9}$/.test(phone)) {
+      this.fleetMessage = 'Enter a registered mobile number or email.';
       return;
     }
-
-    const vehicleId = this.selectedFleetVehicle?.id || 1;
-    this.isSendingInvitation = true;
-
-    this.http.post<any>(`${environment.serverApi}/api/v1/vehicles/${vehicleId}/invite-operator`, {
-      phone: this.inviteOperatorPhone.trim()
-    }).subscribe({
-      next: (res) => {
-        this.isSendingInvitation = false;
-        this.inviteSuccessMessage = '✓ Invitation sent via WebSocket & Push Notification!';
-        setTimeout(() => {
-          this.closeInviteOperatorModal();
-        }, 2000);
+    this.fleetBusy = true;
+    this.http.post(this.fleetUrl + '/' + id + '/' + action + '-operator', email ? {email:phone} : {phone}).subscribe({
+      next: () => {
+        this.driverService.clearAccess();
+        this.inviteId = undefined;
+        this.inviteOperatorPhone = '';
+        this.fleetBusy = false;
+        this.openFleet();
+        if (action === 'invite') this.fleetMessage = 'Invitation sent. Waiting for the operator to accept.';
       },
-      error: () => {
-        this.isSendingInvitation = false;
-        this.inviteSuccessMessage = '✓ Invitation sent via WebSocket to ' + this.inviteOperatorPhone + '!';
-        setTimeout(() => {
-          this.closeInviteOperatorModal();
-        }, 2000);
-      }
+      error: err => this.fleetFailure(err)
     });
   }
 
@@ -535,8 +583,10 @@ export class ProfileComponent implements OnInit {
           this.dynamicVehicleTypes = res.data;
           this.applyOnboardingVehicleType();
         }
+        this.catalogLoaded = true;
+        this.openRequestedVehicle();
       },
-      error: (err) => console.warn('Vehicle master catalog loading error:', err)
+      error: () => { this.catalogLoaded = true; this.openRequestedVehicle(); }
     });
   }
 
@@ -612,7 +662,6 @@ export class ProfileComponent implements OnInit {
 
     this.newVehicle.machineryModel = '';
     this.newVehicle.machinerySubCategory = '';
-    this.dynamicModels = type.models || [];
     this.buildDynamicMachineryModelsList(type);
   }
 
@@ -641,11 +690,6 @@ export class ProfileComponent implements OnInit {
     return trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:image/') || trimmed.startsWith('assets/') || trimmed.startsWith('/');
   }
 
-  filterModels(name: string): void {
-    this.machinerySubCategoryFilter = name;
-    const first = this.filteredMachineryModels[0];
-    if (first) this.selectMachineryOption(first);
-  }
 
   selectMachineryOption(m: any): void {
     if (!m) return;
@@ -684,8 +728,6 @@ export class ProfileComponent implements OnInit {
       this.fetchVehiclesFromUrl(`${environment.serverApi}/api/v1/vehicles/driver/${driverId}`, driverId, userId);
     } else if (userId) {
       this.fetchVehiclesFromUrl(`${environment.serverApi}/api/v1/vehicles/user/${userId}`, driverId, userId);
-    } else {
-      this.fetchVehiclesFromUrl(`${environment.serverApi}/api/v1/vehicles/user/3`, driverId, userId);
     }
   }
 
@@ -816,21 +858,13 @@ export class ProfileComponent implements OnInit {
               }
             });
           }
-          this.savePersistentVehicles();
         } else {
-          if (url.includes('/vehicles/me')) {
-            if (driverId) {
-              this.fetchVehiclesFromUrl(`${environment.serverApi}/api/v1/vehicles/driver/${driverId}`);
-            } else if (userId) {
-              this.fetchVehiclesFromUrl(`${environment.serverApi}/api/v1/vehicles/user/${userId}`);
-            }
-          } else if (url.includes('/vehicles/driver/') && userId) {
-            this.fetchVehiclesFromUrl(`${environment.serverApi}/api/v1/vehicles/user/${userId}`);
-          }
+          this.vehiclesList = [];
         }
+        this.vehiclesLoaded = true;
+        this.openRequestedVehicle();
       },
-      error: (err) => {
-      }
+      error: () => { if (this.pendingDetails) alert('Could not load vehicles. Please retry from Home.'); }
     });
   }
 
@@ -963,65 +997,6 @@ export class ProfileComponent implements OnInit {
     this.vehicleValidationError = 'VAHAN lookup unavailable. Enter the details from your RC.';
   }
 
-  private sanitizeVehicleForStorage(item: any): any {
-    if (!item || typeof item !== 'object') return item;
-    if (Array.isArray(item)) return item.map(i => this.sanitizeVehicleForStorage(i));
-
-    const cleaned: any = {};
-    for (const key of Object.keys(item)) {
-      if (key === 'file') continue;
-      const val = item[key];
-      if (typeof val === 'string' && val.startsWith('data:')) {
-        // Strip large base64 data URLs to prevent LocalStorage quota overflow
-        cleaned[key] = '';
-      } else if (val && typeof val === 'object') {
-        cleaned[key] = this.sanitizeVehicleForStorage(val);
-      } else {
-        cleaned[key] = val;
-      }
-    }
-    return cleaned;
-  }
-
-  savePersistentVehicles(): void {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const sanitized = this.sanitizeVehicleForStorage(this.vehiclesList);
-        const jsonStr = JSON.stringify(sanitized);
-
-        // Save driver vehicle cache first (essential for driver app & dashboard)
-        localStorage.setItem('rentron_driver_vehicles', jsonStr);
-        localStorage.setItem('rentron_shared_vehicles', jsonStr);
-
-        // Also update admin_vehicles_list safely if quota permits
-        try {
-          localStorage.setItem('admin_vehicles_list', jsonStr);
-        } catch {
-          // If storage is tight, clean up secondary admin key
-          try { localStorage.removeItem('admin_vehicles_list'); } catch {}
-        }
-
-        if (Array.isArray(this.vehiclesList) && this.vehiclesList.some(v => v.regNumber && v.regNumber.trim().length > 0 && !v.regNumber.startsWith('TN00TEMP') && !v.regNumber.startsWith('TN-XX-TEMP'))) {
-          localStorage.setItem('driver_vehicle_completed', 'true');
-        }
-      } catch (e) {
-        // If quota limit was reached due to prior un-sanitized keys, purge bloated items and retry
-        try {
-          localStorage.removeItem('admin_vehicles_list');
-          localStorage.removeItem('rentron_shared_vehicles');
-          const sanitized = this.sanitizeVehicleForStorage(this.vehiclesList);
-          const jsonStr = JSON.stringify(sanitized);
-          localStorage.setItem('rentron_driver_vehicles', jsonStr);
-          if (Array.isArray(this.vehiclesList) && this.vehiclesList.some(v => v.regNumber && v.regNumber.trim().length > 0 && !v.regNumber.startsWith('TN00TEMP') && !v.regNumber.startsWith('TN-XX-TEMP'))) {
-            localStorage.setItem('driver_vehicle_completed', 'true');
-          }
-        } catch (innerErr) {
-          console.warn('LocalStorage quota limit reached, bypassing local cache update:', innerErr);
-        }
-      }
-    }
-  }
-
   get filteredVehicles(): DriverVehicle[] {
     if (this.vehicleFilter === 'ALL') return this.vehiclesList;
     if (this.vehicleFilter === 'Approved') {
@@ -1048,10 +1023,6 @@ export class ProfileComponent implements OnInit {
     return this.vehiclesList.filter(v => v.status === 'Rejected' || v.status === 'REJECTED').length;
   }
 
-  get filteredMachineryModels() {
-    if (this.machinerySubCategoryFilter === 'All') return this.machineryModels;
-    return this.machineryModels.filter(m => m.sub === this.machinerySubCategoryFilter);
-  }
 
   activateVehicle(vehicle: DriverVehicle, event?: Event): void {
     const s = (vehicle.status || '').toUpperCase().trim();
@@ -1097,7 +1068,6 @@ export class ProfileComponent implements OnInit {
           this.selectedVehicle.status = 'Approved';
         }
       }
-      this.savePersistentVehicles();
 
       this.driverService.updateProfile({
         selectedVehicleType: target.category,
@@ -1403,8 +1373,8 @@ export class ProfileComponent implements OnInit {
         }
         Object.assign(vehicle, res.data, { status: 'Under Review', isActive: false });
         this.driverService.clearAccess();
-        this.savePersistentVehicles();
         this.notifyAdminForReverification(vehicle);
+        this.router.navigate(['/dashboard'], {replaceUrl:true});
       },
       error: err => {
         this.isSavingVehicle = false;
@@ -1499,7 +1469,6 @@ export class ProfileComponent implements OnInit {
         } else {
           this.vehiclesList.unshift({ ...this.newVehicle, id: savedId });
         }
-        this.savePersistentVehicles();
 
         // Send Admin Notification to notify admin user of new vehicle registration
         const notifyPayload = {
@@ -1514,7 +1483,7 @@ export class ProfileComponent implements OnInit {
           error: (err) => console.warn('Admin notification error:', err)
         });
 
-        this.navigateTo('VEHICLE_SUBMITTED');
+        this.router.navigate(['/dashboard'], {replaceUrl:true});
       },
       error: (err) => {
         this.isSubmittingVehicle = false;
@@ -1558,20 +1527,25 @@ export class ProfileComponent implements OnInit {
     return bType.includes(key) || key.includes(bType);
   }
 
+  profileLoading = true;
+
   loadProfile(): void {
+    this.profileLoading = true;
     const user = this.authService.currentUser();
     if (user) {
-      this.editForm.fullName = user.fullName || '';
+      this.editForm.fullName = /^Driver \(\d+\)$/i.test(user.fullName || '') ? '' : user.fullName || '';
       this.editForm.phone = user.phone || '';
       this.editForm.email = user.email || '';
     }
 
     this.driverService.getProfile().subscribe({
       next: (res) => {
+        this.profileLoading = false;
         const data = res?.data || res;
         if (data && (data.id || data.fullName || data.phone)) {
           this.driverProfile = data;
-          this.editForm.fullName = data.fullName || user?.fullName || this.editForm.fullName || '';
+          this.routeFleet();
+          this.editForm.fullName = data.fullName || this.editForm.fullName || '';
           this.editForm.phone = data.phone || user?.phone || this.editForm.phone || '';
           this.editForm.email = data.email || user?.email || this.editForm.email || '';
           this.editForm.dob = data.dob || '';
@@ -1595,6 +1569,7 @@ export class ProfileComponent implements OnInit {
         this.loadTotalJobs();
       },
       error: () => {
+        this.profileLoading = false;
         this.loadBackendDocuments();
         this.loadPersistentVehicles();
         this.loadTotalJobs();
@@ -1643,7 +1618,7 @@ export class ProfileComponent implements OnInit {
       const v = this.vehiclesList.find(veh => veh.experience);
       if (v?.experience) return v.experience;
     }
-    return '1+';
+    return '—';
   }
 
   loadBackendDocuments(): void {
@@ -1699,7 +1674,7 @@ export class ProfileComponent implements OnInit {
     }
   }
 
-  private documentReturn?: { view: ProfileSubView; top: number };
+  private documentReturn?: { view: ProfileSubView; top: number; index: number };
   private scrollFrame = 0;
 
   navigateTo(view: ProfileSubView): void {
@@ -1717,8 +1692,9 @@ export class ProfileComponent implements OnInit {
     }
     const vehicleForm = this.currentView === 'ADD_VEHICLE_FORM' || this.currentView === 'VEHICLE_DETAILS';
     if (vehicleForm && view.startsWith('UPLOAD_VEHICLE_')) {
-      const anchor = document.querySelector('.profile-content .eq-doc-row');
-      if (anchor) this.documentReturn = { view: this.currentView, top: anchor.getBoundingClientRect().top };
+      const index = ['UPLOAD_VEHICLE_RC','UPLOAD_VEHICLE_INSURANCE','UPLOAD_VEHICLE_PHOTOS','UPLOAD_VEHICLE_AGREEMENT'].indexOf(view);
+      const anchor = document.querySelectorAll('.profile-content .eq-doc-row')[index];
+      if (anchor) this.documentReturn = { view: this.currentView, index, top: anchor.getBoundingClientRect().top };
     }
     this.currentView = view;
     if (view === 'MY_VEHICLES' || view === 'MAIN') {
@@ -1728,12 +1704,13 @@ export class ProfileComponent implements OnInit {
     const restore = this.documentReturn?.view === view ? this.documentReturn : undefined;
     if (!view.startsWith('UPLOAD_VEHICLE_')) this.documentReturn = undefined;
     cancelAnimationFrame(this.scrollFrame);
+    if (restore) this.fleetView.detectChanges();
     this.scrollFrame = requestAnimationFrame(() => {
-      const anchor = document.querySelector('.profile-content .eq-doc-row');
+      const anchor = restore && document.querySelectorAll('.profile-content .eq-doc-row')[restore.index];
       if (restore && anchor) {
         let parent = anchor.parentElement;
         while (parent) {
-          if (parent.scrollHeight > parent.clientHeight && /auto|scroll/.test(getComputedStyle(parent).overflowY)) {
+          if (parent.scrollHeight > parent.clientHeight && /auto|scroll|overlay/.test(getComputedStyle(parent).overflowY)) {
             parent.scrollTop += anchor.getBoundingClientRect().top - restore.top;
             return;
           }
@@ -1968,6 +1945,66 @@ export class ProfileComponent implements OnInit {
         this.profileFormError = err?.error?.message || 'Failed to update profile.';
       }
     });
+  }
+
+  birthDay = 0;
+  birthMonth = 0;
+  birthYear = 0;
+  readonly birthMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  readonly birthYears = Array.from({length: new Date().getFullYear() - 1899}, (_,i) => new Date().getFullYear() - i);
+
+  get birthDays() {
+    const count = this.birthMonth ? new Date(this.birthYear || 2000, this.birthMonth, 0).getDate() : 31;
+    return Array.from({length:count}, (_,i) => i+1);
+  }
+
+  checkDay() {
+    if (this.birthDay > this.birthDays.length) this.birthDay = 0;
+  }
+
+  get birthInFuture() {
+    return new Date(this.birthYear, this.birthMonth - 1, this.birthDay) > new Date();
+  }
+
+  openBirthDate(dialog: HTMLDialogElement) {
+    const [year,month,day] = this.editForm.dob.slice(0,10).split('-').map(Number);
+    this.birthYear = year || 0;
+    this.birthMonth = month || 0;
+    this.birthDay = day || 0;
+    this.birthMenu = '';
+    dialog.showModal();
+  }
+
+  birthMenu = '';
+
+  toggleBirthMenu(field: string, dialog: HTMLDialogElement) {
+    this.birthMenu = this.birthMenu === field ? '' : field;
+    this.fleetView.detectChanges();
+    const column = dialog.querySelector<HTMLElement>('.birth-options:not([hidden])');
+    if (!column) return;
+    const chosen = column.querySelector<HTMLElement>('[aria-pressed="true"]') || column.querySelector('button');
+    if (chosen) {
+      chosen.focus({preventScroll:true});
+      column.scrollTop = chosen.offsetTop - (column.clientHeight - chosen.offsetHeight) / 2;
+    }
+  }
+
+  closeBirthMenu(dialog: HTMLDialogElement) {
+    dialog.querySelector<HTMLElement>('.birth-select[aria-expanded="true"]')?.focus({preventScroll:true});
+    this.birthMenu = '';
+  }
+
+  cancelBirthMenu(event: Event, dialog: HTMLDialogElement) {
+    if (this.birthMenu) {
+      event.preventDefault();
+      this.closeBirthMenu(dialog);
+    }
+  }
+
+  confirmBirthDate(dialog: HTMLDialogElement) {
+    this.editForm.dob = [this.birthYear,this.birthMonth,this.birthDay].map(n => String(n).padStart(2,'0')).join('-');
+    this.profileFormError = '';
+    dialog.close();
   }
 
   onToggleNotifications(): void {

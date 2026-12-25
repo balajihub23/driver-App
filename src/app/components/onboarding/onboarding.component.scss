@@ -418,3 +418,26 @@ h2 {
   font-weight: 700;
   &.warning { background-color: var(--warning-light); color: var(--warning); }
 }
+
+.onboarding-wrapper { height: 100dvh; overflow: hidden; }
+.onboarding-card { min-height: 0; padding-bottom: 0; }
+.step-container { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.step-container > * { flex-shrink: 0; }
+.step-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin-top: auto;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  .continue-btn { margin: 0; }
+}
+.model-item { display: flex; align-items: center; gap: 12px; }
+.sub-tabs { flex-wrap: wrap; }
+.option-card.selected::after, .model-item.selected::after {
+  content: '✓'; margin-left: auto; color: #805400; font-weight: 800;
+}
+.save-error { padding: 10px; color: #991b1b; background: #fef2f2; border-radius: 10px; margin-bottom: 8px; font-size: 13px; }
+
+.form-control[aria-invalid="true"] { border-color: #b91c1c; }

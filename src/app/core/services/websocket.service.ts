@@ -268,9 +268,6 @@ export class WebSocketService {
   private resubscribeTopics(): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.stompConnected) return;
 
-    this.subscribeToDestination('/topic/auth-otp', 'sub-auth-otp');
-    this.subscribeToDestination('/topic/booking-offers', 'sub-offers-broadcast');
-    this.subscribeToDestination('/topic/bookings/events', 'sub-bookings-events');
 
     // Per-user topics are auth-guarded server-side: subscribing without a valid
     // JWT makes the broker reject and CLOSE the whole session. Skip when logged out.
@@ -281,13 +278,9 @@ export class WebSocketService {
       this.subscribeToDestination(`/topic/booking-offers/${this.currentUserId}`, `sub-offers-u-${this.currentUserId}`);
       this.subscribeToDestination(`/topic/support-messages/${this.currentUserId}`, `sub-support-u-${this.currentUserId}`);
       this.subscribeToDestination(`/topic/user-events/${this.currentUserId}`, `sub-events-u-${this.currentUserId}`);
-      this.subscribeToDestination('/queue/booking-offers', 'sub-queue-offers');
-      this.subscribeToDestination('/user/queue/booking-offers', 'sub-user-queue-offers');
     }
 
-    if (this.currentDriverId && String(this.currentDriverId) !== String(this.currentUserId)) {
-      this.subscribeToDestination(`/topic/booking-offers/${this.currentDriverId}`, `sub-offers-d-${this.currentDriverId}`);
-    }
+
   }
 
   subscribeToBooking(bookingId: number): void {

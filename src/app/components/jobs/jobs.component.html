@@ -127,8 +127,8 @@
             <div class="loc-pill-left">
               <div class="loc-icon-bubble">📍</div>
               <div class="loc-text-col">
-                <span class="loc-micro-label">ACTIVE SITE / PICKUP</span>
-                <p class="loc-addr-text">{{ selectedJob.pickupAddressText || selectedJob.pickupLocation || 'Active Site Location' }}</p>
+                <span class="loc-micro-label">{{ selectedJob.destinationAddressText ? 'DROP-OFF' : 'WORK SITE' }}</span>
+                <p class="loc-addr-text">{{ selectedJob.destinationAddressText || selectedJob.pickupAddressText || selectedJob.pickupLocation || 'Active Site Location' }}</p>
               </div>
             </div>
             <button class="btn-map-shortcut" (click)="openNavigationMap()" title="Open Interactive Navigation Map">
@@ -137,6 +137,13 @@
             </button>
           </div>
 
+          @if (selectedJob.stopAddressText && !selectedJob.stopReached) {
+            <section style="background:#fff7db;padding:14px;border-radius:16px;margin:12px 0">
+              <strong>{{ selectedJob.nearStop ? 'Approaching stop' : 'Next stop' }}</strong>
+              <p>{{ selectedJob.stopAddressText }}</p>
+              <button type="button" (click)="markStopServed()" style="padding:12px;background:#ffc400;border:none;border-radius:12px">Stop completed</button>
+            </section>
+          }
           <!-- Large HUD Timer Display Card -->
           <div class="timer-display-card" [class.paused]="isPaused">
             <div class="timer-header-pill">
@@ -312,11 +319,16 @@
                 </div>
                 <div class="timeline-content-col">
                   <span class="timeline-node-lbl text-amber">DESTINATION</span>
-                  <p class="timeline-address-text">{{ selectedJob.destinationAddressText || selectedJob.dropLocation || 'Tambaram, Chennai, Tamil Nadu, India' }}</p>
+                  <p class="timeline-address-text">{{ selectedJob.destinationAddressText || selectedJob.dropLocation || 'No drop-off specified' }}</p>
                 </div>
               </div>
             </div>
 
+            @if (selectedJob.stopAddressText) {
+              <p role="status" style="padding:12px;background:#fff5cf;color:#392d10;border-radius:12px">
+                {{ selectedJob.stopReached ? 'Near stop' : 'Via' }} · {{ selectedJob.stopAddressText }}
+              </p>
+            }
             <!-- Full-width Modern Map Navigation Shortcut Button -->
             <button class="btn-open-navigation-map" (click)="openNavigationMap()">
               <div class="map-btn-left">

@@ -1,4 +1,32 @@
 <div class="mobile-app-wrapper">
+  @if (owner) {
+    <main class="fleet-home">
+      <header><div><small>FLEET OVERVIEW</small><h2>Hello, {{ driverProfile.fullName }}</h2></div><button (click)="refreshFleet()">Refresh</button></header>
+      @if (fleetError) { <p role="alert">Could not load your fleet. Please refresh.</p> }
+      <section class="summary"><strong>Today’s summary</strong>
+        <div class="numbers"><div>Completed trips<b>{{ fleetTrips }}</b></div><div>Paid earnings<b>₹{{ fleetEarnings | number:'1.0-2' }}</b></div></div>
+        <small>Today’s bookings for currently assigned operators</small>
+      </section>
+      <section><header><strong>Fleet status · {{fleet.length}}</strong><button (click)="showFleet()">Full fleet ›</button></header>
+        <div class="capacity"><i [style.width.%]="100*onlineFleet/(fleet.length||1)"></i><i [style.width.%]="100*liveFleet.length/(fleet.length||1)"></i></div>
+        <div class="numbers"><div><b>{{onlineFleet}}</b>Available</div><div><b>{{liveFleet.length}}</b>On duty</div><div><b>{{fleet.length-onlineFleet-liveFleet.length}}</b>Offline</div></div>
+        <button (click)="showFleet('operators')">View operators ›</button>
+      </section>
+      <h3>Live jobs</h3>
+      @for (v of liveFleet; track v.id) {
+        <section><header><strong>#{{v.liveJob}} · {{v.name}}</strong><button (click)="showFleet('vehicles',v.id)">Details ›</button></header>
+        {{v.registration}} · {{v.operator}}<p>{{v.destination}}</p>
+          <button (click)="showFleet('operators',v.id)">Track live ›</button>
+        </section>
+      } @empty { <p>No active jobs</p> }
+      <h3>Action required</h3>
+      @for (v of idleFleet; track v.id) {
+        <section><strong>{{v.name}} · {{v.registration}}</strong><p>{{v.status}}</p>
+          <button class="primary" (click)="showFleet('vehicles',v.id)">{{['APPROVED','ACTIVE'].includes(v.status) ? '+ Invite operator' : 'Vehicle details'}}</button>
+        </section>
+      } @empty { <button class="primary" (click)="showFleet()">Manage vehicles</button> }
+    </main>
+  } @else {
   <app-driver-header [driverName]="driverProfile?.fullName || 'Driver'" [locationName]="currentLocation"
     [isOnline]="isOnline" [isPendingVerification]="isPendingVerification"
     (onlineToggle)="onToggleOnlineStatus($event)"
@@ -75,51 +103,18 @@
       </button>
     </div> -->
 
-    <!-- Verification Status Banner when pending approval -->
-    @if (isPendingVerification) {
-    <div class="offline-banner verification-alert-card animate-fade-in" (click)="openVerificationPendingModal()"
-      style="border-left: 4px solid #f59e0b; background: #fffbeb; flex-direction: column; align-items: flex-start; gap: 12px; cursor: pointer; padding: 14px 16px; border-radius: 14px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.12);">
-      <div style="display: flex; align-items: flex-start; gap: 12px; width: 100%;">
-        <span class="icon" style="font-size: 22px;">⏳</span>
-        <div style="flex: 1;">
-          <h4 style="color: #b45309; margin: 0 0 4px 0; font-size: 15px; font-weight: 700;">Approval required</h4>
-          <p style="color: #92400e; margin: 0; font-size: 13px; line-height: 1.4;">Complete your profile and vehicle documents. Jobs and earnings unlock after both approvals.</p>
-        </div>
-      </div>
-      <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; border-top: 1px dashed rgba(245, 158, 11, 0.35); padding-top: 10px; margin-top: 2px;">
-        <span style="font-size: 12px; font-weight: 600; color: #b45309;">Support helpline &amp; approval assistance</span>
-        <button type="button" (click)="openVerificationPendingModal()"
-          style="background: #f59e0b; color: #ffffff; border: none; padding: 5px 12px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 4px rgba(245, 158, 11, 0.25);">
-          <span>Support Contact</span>
-          <span>➔</span>
-        </button>
-      </div>
-    </div>
+    @if (driverProfile?.operationType === 'FLEET') {
+      <button class="btn-primary" (click)="showFleet()">My fleet assignments</button>
+    } @else if (driverProfile && isPendingVerification) {
+      <section class="setup-progress">
+        <header><strong>Account setup</strong><b>{{setupPercent}}% complete</b></header>
+        <progress [value]="setupPercent" max="100" aria-label="Account setup"></progress>
+        <p>{{driverApproved ? '✓ Driver approved' : 'Driver · ' + driverProfile.status}}</p>
+        <p>{{vehicleApproved ? '✓ Vehicle approved' : hasCompletedVehicleDetails ? 'Vehicle under review' : 'Vehicle details and documents needed'}}</p>
+        @if (!hasCompletedVehicleDetails) { <button class="primary" (click)="goToVehicleRcUpload($event)">Complete vehicle details →</button> }
+        @else { <button (click)="router.navigate(['/profile'])">View profile ›</button> }
+      </section>
     }
-
-    <!-- Vehicle RC & Document Upload Action Card (Only shown if driver has NOT completed vehicle details yet) -->
-    @if (!hasCompletedVehicleDetails) {
-    <div class="rc-action-banner animate-fade-in" (click)="goToVehicleRcUpload($event)"
-      style="margin: 14px 0; background: linear-gradient(135deg, #FFF9E6 0%, #FFF3CC 100%); border: 1.5px solid #FCD34D; border-radius: 14px; padding: 14px 16px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 4px 12px rgba(251, 191, 36, 0.15); transition: transform 0.2s ease;">
-      <div style="display: flex; align-items: center; gap: 12px; flex: 1;">
-        <div style="width: 44px; height: 44px; border-radius: 12px; background: #FFC107; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; box-shadow: 0 2px 6px rgba(255, 193, 7, 0.3);">
-          🚜
-        </div>
-        <div style="flex: 1;">
-          <h4 style="margin: 0 0 3px 0; font-size: 15px; font-weight: 700; color: #78350F;">Fill RC & Vehicle Details</h4>
-          <p style="margin: 0; font-size: 12px; color: #92400E; line-height: 1.35;">Complete RC number, insurance & machine photos to activate your vehicle.</p>
-        </div>
-      </div>
-      <button type="button" (click)="goToVehicleRcUpload($event)"
-        style="background: #1E293B; color: #FFFFFF; border: none; border-radius: 8px; padding: 7px 12px; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; flex-shrink: 0; margin-left: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
-        <span>Fill RC</span>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/>
-        </svg>
-      </button>
-    </div>
-    }
-
     <!-- Active Job Banner Card (Screenshot 3, Left) -->
     @if (isApproved && activeJob && isOnline) {
     <div class="active-job-card animate-fade-in">
@@ -213,7 +208,7 @@
     }
 
     <!-- Offline Info Banner when offline -->
-    @if (!isOnline) {
+    @if (!isOnline && isApproved) {
     <div class="offline-banner">
       <span class="icon">🌙</span>
       <div>
@@ -259,6 +254,7 @@
     </div>
   </main>
 
+  }
   <app-bottom-navigation></app-bottom-navigation>
 
   <!-- Incoming Booking Offer Modal (Screenshots 1 & 2) -->

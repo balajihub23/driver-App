@@ -1,0 +1,42 @@
+<header><button aria-label="Back" (click)="back()">‹</button>
+<strong>{{screen==='live'?'Tracking live':screen==='jobs'?'Today’s jobs':data?.operator?.operator || 'Operator'}}</strong>
+<button aria-label="Refresh" (click)="refresh()">↻</button></header>
+<div #mapBox class="map" [hidden]="screen!=='live'||!hasPoint||mapError"></div>
+@if(data; as d){
+  @let op=d.operator;
+  @if(screen==='jobs'){
+    <main>
+      @for(job of d.jobs; track job.id){
+        <section><div><strong>Booking #{{job.id}}</strong><b>₹{{job.paid | number:'1.2-2'}}</b></div>
+        <small>{{job.created | date:'shortTime'}} · {{job.status.replaceAll('_',' ')}}</small></section>
+      } @empty { <p>No jobs today</p> }
+    </main>
+  } @else {
+    @if(screen==='live' && (!hasPoint || mapError)){
+      <p role="status">{{!op.liveJob?'No active job':!hasPoint?'Waiting for a recent GPS update':'Map unavailable'}}
+      @if(hasPoint && mapError){<a target="_blank" rel="noopener noreferrer" [href]="'https://www.google.com/maps/search/?api=1&query='+op.latitude+','+op.longitude">Open Google Maps</a>}</p>
+    }
+    <main [class.sheet]="screen==='live'">
+      <section>
+        <div><strong>{{op.operator}}</strong><em>{{op.liveJob?'On duty':op.online?'Available':'Offline'}}</em></div>
+        @if(screen==='profile'){
+          <small>★ {{d.rating | number:'1.1-1'}} · Operator rating</small>
+          <hr><strong>{{op.name}}</strong><small>{{op.vehicleClass}} · {{op.registration}}</small>
+        } @else if(hasPoint){
+          <small>GPS at {{d.gpsTime | date:'mediumTime'}} · D Driver @if(d.targetLat!=null){ · B Destination }</small>
+        }
+        <div class="actions">
+          @if(op.phone){<a [href]="'tel:'+op.phone">Call operator</a>}
+          @if(screen==='profile'){<button [disabled]="!op.liveJob" (click)="track()">Track live</button>}
+        </div>
+      </section>
+      <h3>Today’s performance</h3>
+      <div class="stats">
+        <section>Driving time<b>{{(d.minutes / 60) | number:'1.0-1'}} h</b></section>
+        <section>Trips<b>{{op.trips}}</b></section>
+        <section>Paid earnings<b>₹{{op.earnings | number:'1.0-2'}}</b></section>
+      </div>
+    </main>
+    @if(screen==='profile'){<button class="jobs" (click)="screen='jobs'">View all jobs today</button>}
+  }
+} @else { <p role="status">{{error || 'Loading operator…'}}</p> }

@@ -55,7 +55,7 @@ export class DriverService {
   }
 
   updateLocation(latitude: number, longitude: number, gpsAccuracy: number = 10.0): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/location?latitude=${latitude}&longitude=${longitude}&gpsAccuracy=${gpsAccuracy}`, null);
+    return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/location`, { latitude, longitude, gpsAccuracy });
   }
 
   toggleOnline(isOnline: boolean): Observable<any> {

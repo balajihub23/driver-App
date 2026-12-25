@@ -388,3 +388,7 @@
     }
   }
 }
+
+.login-roles { display:flex; gap:4px; background:#f1f5f9; padding:4px; border-radius:14px; margin-bottom:16px; }
+.login-roles button { flex:1; border:0; border-radius:10px; min-height:42px; font-weight:700; background:transparent; }
+.login-roles [aria-pressed=true] { background:#ffc400; }

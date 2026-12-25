@@ -1,3 +1,4 @@
+import { FitMenu } from '../../shared/option-picker';
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +16,7 @@ export type SupportViewMode = 'LIST' | 'RAISE_TICKET' | 'TICKET_CONFIRMATION' | 
 @Component({
   selector: 'app-support',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [FitMenu, CommonModule, FormsModule, RouterModule],
   templateUrl: './support.component.html',
   styleUrl: './support.component.scss'
 })

@@ -147,7 +147,7 @@
             </div>
 
             @if (isCategoryDropdownOpen) {
-              <div class="custom-dropdown-menu animate-fade-in">
+              <div fitMenu class="custom-dropdown-menu animate-fade-in">
                 @for (cat of categoryOptions; track cat) {
                   <div 
                     class="dropdown-item" 
@@ -176,7 +176,7 @@
             </div>
 
             @if (isPriorityDropdownOpen) {
-              <div class="custom-dropdown-menu animate-fade-in">
+              <div fitMenu class="custom-dropdown-menu animate-fade-in">
                 @for (p of priorityOptions; track p.value) {
                   <div 
                     class="dropdown-item" 
@@ -293,7 +293,7 @@
 
         <!-- 3-Dots Dropdown Menu -->
         @if (showTicketMenu) {
-          <div class="dropdown-menu">
+          <div fitMenu class="dropdown-menu">
             <button (click)="onReopenTicket()">🔄 Re-Open Ticket</button>
           </div>
         }
