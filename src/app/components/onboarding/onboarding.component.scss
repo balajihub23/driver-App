@@ -441,3 +441,18 @@ h2 {
 .save-error { padding: 10px; color: #991b1b; background: #fef2f2; border-radius: 10px; margin-bottom: 8px; font-size: 13px; }
 
 .form-control[aria-invalid="true"] { border-color: #b91c1c; }
+
+@media (max-width: 480px) and (max-height: 720px) {
+  .profile-step {
+    .subtitle { margin-bottom: 12px; }
+    .form-group { margin-bottom: 10px; }
+    .form-label { margin-bottom: 4px; }
+  }
+}
+
+@media (max-width: 480px) {
+  .step-container {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+  }
+}

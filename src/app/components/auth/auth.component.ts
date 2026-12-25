@@ -58,6 +58,7 @@ export class AuthComponent implements OnInit, OnDestroy {
     digits.forEach((d: string, i: number) => {
       if (i < 6) this.otpDigits[i] = d;
     });
+    this.cdr.detectChanges();
   }
 
   goBack(): void {
@@ -66,7 +67,7 @@ export class AuthComponent implements OnInit, OnDestroy {
       this.currentStep = 'PHONE';
       this.clearTimer();
     } else {
-      this.router.navigate(['/splash']);
+      this.router.navigate(['/']);
     }
   }
 
@@ -164,7 +165,7 @@ export class AuthComponent implements OnInit, OnDestroy {
     return this.otpDigits.every(d => d.trim().length === 1);
   }
 
-  loginRole = isPlatformBrowser(this.platformId) && localStorage.getItem('selectedRole') === 'FLEET_OWNER' ? 'FLEET_OWNER' : 'DRIVER';
+  readonly loginRole = isPlatformBrowser(this.platformId) && localStorage.getItem('selectedRole') === 'FLEET_OWNER' ? 'FLEET_OWNER' : 'DRIVER';
 
   onVerifyOtp(): void {
     if (this.loading) return;
