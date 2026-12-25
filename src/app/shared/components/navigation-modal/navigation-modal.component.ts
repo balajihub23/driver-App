@@ -1,3 +1,5 @@
+import { ViewChild, ElementRef } from '@angular/core';
+import { loadMaps } from '../../load-maps';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { LocationService } from '../../../core/services/location.service';
 import { take } from 'rxjs';
@@ -25,57 +27,72 @@ export class NavigationModalComponent implements OnChanges {
   customerAddress = '';
   customerPhone = '';
   directionsUrl = '';
-  locating = false;
+  tripUrl = '';
   private requestId = 0;
   private cdr = inject(ChangeDetectorRef);
 
+  @ViewChild('mapHost') host?: ElementRef<HTMLElement>;
+
+  ngOnDestroy(): void { ++this.requestId; }
+
   ngOnChanges(): void {
+    this.host?.nativeElement.replaceChildren();
     this.preview = undefined;
     const id = ++this.requestId;
     if (!this.isOpen || !this.jobData) return;
     const job = this.jobData;
     this.customerAddress = job.pickupAddressText || job.pickupAddress || job.pickupLocation || '';
     this.customerPhone = job.customerPhone || '';
-    this.driving = ['STARTED','IN_PROGRESS'].includes(job.status) && !!(job.dropLatitude || job.destinationAddressText || job.dropAddress || job.dropLocation);
-    if (this.driving) this.customerAddress = job.destinationAddressText || job.dropAddress || job.dropLocation || '';
-    const lat = this.driving ? job.dropLatitude : job.pickupLatitude ?? job.pickupLat;
-    const lng = this.driving ? job.dropLongitude : job.pickupLongitude ?? job.pickupLng;
-    const destination = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
-      && (+lat !== 0 || +lng !== 0) ? lat + ',' + lng : this.customerAddress;
-    this.directionsUrl = '';
-    this.locating = false;
+
+    const point = (lat: unknown, lng: unknown, fallback = '') =>
+      lat != null && lng != null && String(lat).trim() && String(lng).trim() &&
+      Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180 && (Number(lat) || Number(lng))
+        ? Number(lat) + ',' + Number(lng) : fallback;
+    const pickup = point(job.pickupLatitude ?? job.pickupLat, job.pickupLongitude ?? job.pickupLng, this.customerAddress);
+    const dropAddress = job.destinationAddressText || job.dropAddress || job.dropLocation || '';
+    const drop = point(job.dropLatitude ?? job.destinationLatitude ?? job.dropLat, job.dropLongitude ?? job.destinationLongitude ?? job.dropLng, dropAddress);
+    const stop = point(job.stopLatitude, job.stopLongitude, job.stopAddressText || '');
+    this.driving = ['STARTED', 'IN_PROGRESS'].includes(job.status) && !!drop;
+    if (this.driving) this.customerAddress = dropAddress;
+    const destination = this.driving ? drop : pickup;
+    const maps = 'https://www.google.com/maps/dir/?';
+    const leg = new URLSearchParams({api: '1', destination, travelmode: 'driving', dir_action: 'navigate'});
+    if (this.driving && stop && !job.stopReached) leg.set('waypoints', stop);
+    this.directionsUrl = destination ? maps + leg : '';
+    const route = new URLSearchParams({origin: pickup, destination: drop});
+    if (stop) route.set('waypoints', stop);
+    this.tripUrl = pickup && drop ? maps + route + '&api=1&travelmode=driving' : '';
     if (!destination) return;
-    const params = new URLSearchParams({ api: '1', destination, travelmode: 'driving', dir_action: 'navigate' });
-    if (this.driving && job.stopLatitude != null && job.stopLongitude != null && !job.stopReached) {
-      params.set('waypoints', job.stopLatitude + ',' + job.stopLongitude);
-    }
-    const finish = (position?: GeolocationPosition) => {
-      if (id !== this.requestId) return;
-      if (position) params.set('origin', position.coords.latitude + ',' + position.coords.longitude);
-      this.locations.getMapKey().pipe(take(1)).subscribe({
-        next: key => {
-          if (!key || id !== this.requestId) return;
-          const origin = params.get('origin');
-          const query = new URLSearchParams({key});
-          if (origin) {
-            query.set('origin', origin);
-            query.set('destination', destination);
-            if (params.has('waypoints')) query.set('waypoints', params.get('waypoints')!);
-          } else query.set('q', destination);
-          this.preview = this.sanitizer.bypassSecurityTrustResourceUrl(
-            'https://www.google.com/maps/embed/v1/' + (origin ? 'directions' : 'place') + '?' + query);
-          this.cdr.markForCheck();
-        }, error: () => { /* External navigation remains available. */ }
-      });
-      this.directionsUrl = 'https://www.google.com/maps/dir/?' + params.toString();
-      this.locating = false;
-      this.cdr.markForCheck();
-    };
-    this.locating = true;
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(finish, () => finish(),
-        { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 });
-    } else finish();
+    this.locations.getMapKey().pipe(take(1)).subscribe({
+      next: async key => {
+        if (!key || id !== this.requestId) return;
+        const query = this.tripUrl ? route : new URLSearchParams({q: destination});
+        query.set('key', key);
+        if (pickup && drop) {
+          try {
+            await loadMaps(key);
+            if (id !== this.requestId) return;
+            const maps = (window as any).google.maps;
+            const result = await new maps.DirectionsService().route({
+              origin: pickup, destination: drop, travelMode: 'DRIVING',
+              waypoints: stop ? [{ location: stop }] : []
+            });
+            if (id !== this.requestId || !this.host) return;
+            const map = new maps.Map(this.host.nativeElement, {
+              disableDefaultUI: true, gestureHandling: 'greedy'
+            });
+            new maps.DirectionsRenderer({ map, directions: result });
+            return;
+          } catch {
+            // Keep the embed available for deployments without Directions access.
+            if (id !== this.requestId) return;
+          }
+        }
+        this.preview = this.sanitizer.bypassSecurityTrustResourceUrl(
+          'https://www.google.com/maps/embed/v1/' + (this.tripUrl ? 'directions' : 'place') + '?' + query);
+        this.cdr.markForCheck();
+      }, error: () => { /* External navigation remains available. */ }
+    });
   }
 
   onCallCustomer(): void {

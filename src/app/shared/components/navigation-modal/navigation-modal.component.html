@@ -3,20 +3,21 @@
     <!-- Top Header Bar -->
     <div class="nav-top-bar">
       <button class="btn-back" (click)="onCloseClick()">←</button>
-      <strong>{{ driving ? 'Navigate to destination' : 'Navigate to pickup' }}</strong>
+      <strong>{{ tripUrl ? 'Trip route' : 'Pickup location' }}</strong>
     </div>
-    @if (preview) {
-      <iframe title="Google Maps route" [src]="preview" referrerpolicy="strict-origin-when-cross-origin"
-        style="width:100%;flex:1;min-height:0;border:0;margin-top:66px"></iframe>
-    } @else { <div class="map-view-canvas"></div> }
+    <div class="route-map">
+      <div #mapHost></div>
+      @if (preview) {
+        <iframe title="Google Maps route" [src]="preview" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      }
+    </div>
     <div class="nav-bottom-sheet animate-slide-up">
       <h2>{{ driving ? 'Drop-off' : 'Customer pickup' }}</h2>
       @if (driving && jobData.stopAddressText && !jobData.stopReached) { <p>Via {{ jobData.stopAddressText }}</p> }
       <p>{{ customerAddress || "Booking pin" }}</p>
-      @if (locating) {
-        <p>Finding your location…</p>
-      } @else if (directionsUrl) {
-        <a class="google-route" [href]="directionsUrl" target="_blank" rel="noopener">Open in Google Maps ↗</a>
+      @if (tripUrl) { <a class="trip-link" [href]="tripUrl" target="_blank" rel="noopener">Pickup → drop-off in Google Maps</a> }
+      @if (directionsUrl) {
+        <a class="google-route" [href]="directionsUrl" target="_blank" rel="noopener">Navigate to {{ driving ? 'drop-off' : 'pickup' }} ↗</a>
       } @else {
         <p>Location unavailable</p>
       }

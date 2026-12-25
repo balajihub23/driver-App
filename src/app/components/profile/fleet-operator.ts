@@ -1,3 +1,4 @@
+import { loadMaps } from '../../shared/load-maps';
 import { Component, inject, Input, Output, EventEmitter, ElementRef, ViewChild, ChangeDetectorRef, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -10,19 +11,6 @@ interface Detail {
     online:boolean; liveJob?:number; trips:number; earnings:number; latitude:number|null; longitude:number|null};
   minutes:number; rating:number; gpsTime:string; targetLat:number|null; targetLng:number|null;
   jobs:{id:number; status:string; created:string; paid:number}[];
-}
-
-let loading: Promise<void> | undefined;
-async function loadMaps(key:string) {
-  if ((window as any).google?.maps?.Map) return;
-  if (!key) throw Error('Maps unavailable');
-  return loading ??= new Promise<void>((resolve,reject)=>{
-    const script = document.createElement('script');
-    script.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key);
-    script.onload=()=>resolve();
-    script.onerror=()=>{ loading=undefined; reject(); };
-    document.head.appendChild(script);
-  });
 }
 
 @Component({

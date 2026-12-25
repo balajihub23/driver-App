@@ -204,7 +204,7 @@ export class JobsComponent implements OnInit, OnDestroy {
     this.bookingService.markArriving(this.selectedJob.id).subscribe({
       next: (res) => {
         if (res.success && res.data) {
-          this.selectedJob = res.data;
+          this.updateSelectedJob(res.data);
         } else {
           this.selectedJob.status = 'DRIVER_ON_THE_WAY';
         }
@@ -220,7 +220,7 @@ export class JobsComponent implements OnInit, OnDestroy {
     this.bookingService.markArrived(this.selectedJob.id).subscribe({
       next: (res) => {
         if (res.success && res.data) {
-          this.selectedJob = res.data;
+          this.updateSelectedJob(res.data);
         } else {
           this.selectedJob.status = 'ARRIVED';
         }
@@ -265,7 +265,7 @@ export class JobsComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.isVerifyingOtp = false;
         if (res.success && res.data) {
-          this.selectedJob = res.data;
+          this.updateSelectedJob(res.data);
           this.showOtpDialog = false;
           this.viewMode = 'IN_PROGRESS';
           this.startJobTimer();
@@ -303,23 +303,36 @@ export class JobsComponent implements OnInit, OnDestroy {
     return `RENTRON-${id < 10 ? '0' + id : id}`;
   }
 
+
+  private updateSelectedJob(job: any): void {
+    const previous = this.selectedJob;
+    if (!previous || job?.id !== previous.id) return;
+    this.selectedJob = {
+      ...previous, ...job,
+      customerName: job.customerName || previous.customerName,
+      customerPhone: job.customerPhone || previous.customerPhone
+    };
+  }
+
   getCustomerName(): string {
-    return this.selectedJob?.customerName || this.selectedJob?.bookedByName || 'Urban Infra Projects';
+    return this.selectedJob?.customerName || this.selectedJob?.bookedByName || 'Customer';
   }
 
   getCustomerPhone(): string {
-    return this.selectedJob?.customerPhone || this.selectedJob?.bookedPhone || this.selectedJob?.phone || '+91 98765 43210';
+    return this.selectedJob?.customerPhone || this.selectedJob?.bookedPhone || this.selectedJob?.phone || '';
   }
 
   onCallCustomer(): void {
     const phone = this.getCustomerPhone();
+    if (!phone) return;
     window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
   }
 
   onMessageCustomer(): void {
     const custName = this.getCustomerName();
     const custPhone = this.getCustomerPhone();
-    const bId = this.selectedJob?.id || 1;
+    const bId = this.selectedJob?.id;
+    if (!bId) return;
     this.router.navigate(['/support'], {
       queryParams: {
         chat: 'customer',
@@ -450,7 +463,7 @@ export class JobsComponent implements OnInit, OnDestroy {
     this.bookingService.completeJob(this.selectedJob.id).subscribe({
       next: (res) => {
         if (res.success && res.data) {
-          this.selectedJob = res.data;
+          this.updateSelectedJob(res.data);
         } else {
           this.selectedJob.status = 'COMPLETED';
         }
@@ -472,7 +485,7 @@ export class JobsComponent implements OnInit, OnDestroy {
         this.isProcessingCash = false;
         this.showPaymentModal = false;
         if (res.success && res.data) {
-          this.selectedJob = res.data;
+          this.updateSelectedJob(res.data);
         } else {
           this.selectedJob.status = 'COMPLETED';
           this.selectedJob.paymentStatus = 'PAID';
@@ -565,7 +578,7 @@ export class JobsComponent implements OnInit, OnDestroy {
       this.bookingService.completeJob(this.selectedJob.id).subscribe({
         next: (res) => {
           if (res.success && res.data) {
-            this.selectedJob = res.data;
+            this.updateSelectedJob(res.data);
           } else {
             this.selectedJob.status = 'COMPLETED';
           }

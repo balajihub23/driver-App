@@ -29,7 +29,7 @@ export class SupportComponent implements OnInit, OnDestroy {
   route = inject(ActivatedRoute);
   router = inject(Router);
 
-  supportPhone: string = '+91 98765 43210';
+  supportPhone: string = '';
 
   activeSubTab: 'TICKETS' | 'FAQ' = 'TICKETS';
   viewMode: SupportViewMode = 'LIST';
@@ -39,8 +39,8 @@ export class SupportComponent implements OnInit, OnDestroy {
   // Customer Chat Mode (from Jobs Screen)
   isCustomerChat: boolean = false;
   customerChatRecipient: { name: string; phone: string; bookingId: string } = {
-    name: 'Urban Infra Projects',
-    phone: '+91 98765 43210',
+    name: 'Customer',
+    phone: '',
     bookingId: '1'
   };
 
@@ -202,45 +202,11 @@ export class SupportComponent implements OnInit, OnDestroy {
     this.selectedTicket = null;
     this.viewMode = 'CHAT_THREAD';
     this.customerChatRecipient = {
-      name: customerName || 'Urban Infra Projects',
-      phone: customerPhone || '+91 98765 43210',
-      bookingId: bookingId || '1'
+      name: customerName || 'Customer',
+      phone: customerPhone || '',
+      bookingId: bookingId || ''
     };
-    this.chatMessages = [
-      {
-        id: 1,
-        isCard: true,
-        cardType: 'LOCATION',
-        title: 'Excavation Site - Sector 62',
-        subtitle: 'Pickup point verified by contractor',
-        actionText: 'View Map'
-      },
-      {
-        id: 2,
-        senderRole: 'DRIVER',
-        message: 'Arrived at location. Machine unloaded and ready.',
-        createdAt: '08:32 AM'
-      },
-      {
-        id: 3,
-        senderRole: 'DRIVER',
-        attachmentUrl: 'https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=600&q=80',
-        attachmentName: 'site-operation.jpg',
-        createdAt: '08:35 AM'
-      },
-      {
-        id: 4,
-        senderRole: 'CUSTOMER',
-        message: 'Great, please start the trench digging near east boundary',
-        createdAt: '08:36 AM'
-      },
-      {
-        id: 5,
-        senderRole: 'DRIVER',
-        message: 'Starting work now.',
-        createdAt: '08:37 AM'
-      }
-    ];
+    this.chatMessages = [];
     this.scrollToBottom();
   }
 
@@ -476,12 +442,9 @@ export class SupportComponent implements OnInit, OnDestroy {
       try {
         if (this.chatMessagesContainer?.nativeElement) {
           const el = this.chatMessagesContainer.nativeElement;
-          el.scrollTop = el.scrollHeight + 1000;
+          el.scrollTop = el.scrollHeight;
         }
-        window.scrollTo({
-          top: Math.max(document.body.scrollHeight, document.documentElement.scrollHeight, 99999),
-          behavior: 'smooth'
-        });
+
       } catch (err) {}
     }, 120);
   }

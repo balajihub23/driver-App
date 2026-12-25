@@ -980,3 +980,13 @@
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+.mobile-app-wrapper.thread-open {
+  position: fixed; inset: 0; margin: auto; z-index: 1200; height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0;
+  .sub-header, .chat-input-wrapper-fixed { position: relative; inset: auto; transform: none; flex: none; width: 100%; box-sizing: border-box; }
+  .chat-input-wrapper-fixed { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .chat-thread-container { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; overflow-wrap: anywhere; }
+  .messages-list { flex: none; }
+  .user-info-text, input { min-width: 0; }
+  .user-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
