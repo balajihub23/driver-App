@@ -547,15 +547,13 @@ export class JobsComponent implements OnInit, OnDestroy {
 
     const runProof = () => {
       if (event.proofPhoto) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const base64Url = reader.result as string;
-          this.bookingService.uploadProof(this.selectedJob.id, base64Url).subscribe({
-            next: () => finalize(),
-            error: () => finalize()
-          });
-        };
-        reader.readAsDataURL(event.proofPhoto);
+        this.bookingService.uploadProof(this.selectedJob.id, event.proofPhoto).subscribe({
+          next: () => finalize(),
+          error: () => {
+            this.showEndJobModal = true;
+            alert('Proof upload failed. Please retry with a JPEG, PNG or WebP up to 15 MB.');
+          }
+        });
       } else {
         finalize();
       }

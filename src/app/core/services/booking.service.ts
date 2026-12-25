@@ -95,8 +95,10 @@ export class BookingService {
     return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/bookings/${bookingId}/complete`, { finalFare });
   }
 
-  uploadProof(bookingId: number, photoUrl: string): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/bookings/${bookingId}/proof`, { photoUrl });
+  uploadProof(bookingId: number, file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file',file);
+    return this.http.post<any>(`${this.baseUrl}/api/v1/drivers/me/bookings/${bookingId}/proof`, form);
   }
 
   getMyJobHistory(): Observable<any> {

@@ -355,7 +355,7 @@
     </div>
     } @else if (selectedDocItem.status === 'UNDER_REVIEW') {
     <div class="status-banner banner-pending">
-      <span class="banner-icon">ⓘ</span>
+      <span class="banner-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.3"/></svg></span>
       <div>
         <strong>Under Review</strong>
         <p>Your document is being verified. This usually takes 24-48 hours. We will notify you once the process is
@@ -364,7 +364,7 @@
     </div>
     } @else if (selectedDocItem.status === 'NOT_UPLOADED') {
     <div class="status-banner banner-pending">
-      <span class="banner-icon">ⓘ</span>
+      <span class="banner-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.3"/></svg></span>
       <div>
         <strong>Pending Upload</strong>
         <p>Please upload a clear copy of your {{ selectedDocItem.title }} to complete verification.</p>
@@ -447,14 +447,14 @@
         @if (!frontPreviewUrl) {
         <label class="drop-label">
           <input type="file" accept="image/*,.pdf" (change)="onFileSelected($event, 'front')" style="display: none;" />
-          <span class="upload-icon">📷</span>
+          <span class="upload-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg></span>
           <strong>Upload Front Side</strong>
           <p>JPEG, PNG up to 5MB</p>
         </label>
         } @else {
         <div class="uploaded-file-card">
           <span class="f-name">Front Side Uploaded</span>
-          <button class="btn-remove-chip" (click)="removeFile('front')">🗑️ Remove</button>
+          <button class="btn-remove-chip" (click)="removeFile('front')"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove</button>
         </div>
         }
       </div>
@@ -463,14 +463,14 @@
         @if (!backPreviewUrl) {
         <label class="drop-label">
           <input type="file" accept="image/*,.pdf" (change)="onFileSelected($event, 'back')" style="display: none;" />
-          <span class="upload-icon">📷</span>
+          <span class="upload-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg></span>
           <strong>Upload Back Side</strong>
           <p>JPEG, PNG up to 5MB</p>
         </label>
         } @else {
         <div class="uploaded-file-card">
           <span class="f-name">Back Side Uploaded</span>
-          <button class="btn-remove-chip" (click)="removeFile('back')">🗑️ Remove</button>
+          <button class="btn-remove-chip" (click)="removeFile('back')"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove</button>
         </div>
         }
       </div>
@@ -575,7 +575,7 @@
             } @else if (v.status === 'Rejected' || v.status === 'REJECTED') {
             <span class="badge-status badge-rejected">● Rejected</span>
             } @else {
-            <span class="badge-status badge-review">● {{ v.status || 'Under Review' }}</span>
+            <span class="badge-status badge-review">● {{ v.status === 'DRAFT' ? 'Incomplete' : v.status }}</span>
             }
           </div>
         </div>
@@ -613,7 +613,7 @@
     } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
       <span class="top-status-pill pill-rejected">● Rejected</span>
     } @else {
-      <span class="top-status-pill pill-review">● Under Review</span>
+      <span class="top-status-pill pill-review">● {{ selectedVehicle.status === 'DRAFT' ? 'Incomplete' : 'Under Review' }}</span>
     }
   </header>
 
@@ -624,7 +624,7 @@
       <span class="check-icon-circle">🛡️</span>
       <div>
         <strong>VERIFIED & APPROVED</strong>
-        <p>Vehicle verified via VAHAN API. Compliant and active for commercial deployment.</p>
+        <p>These details are locked after approval. Contact support for corrections.</p>
       </div>
     </div>
     } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
@@ -632,20 +632,66 @@
       <span class="warn-icon-circle">⚠️</span>
       <div>
         <strong>Document Rejected</strong>
-        <p>{{ selectedVehicle.rejectionReason || 'Image is blurry or edges are cut off.' }}</p>
+        <p>{{ selectedVehicle.rejectionReason || 'Review your details and documents before submitting again.' }}</p>
       </div>
     </div>
+    } @else if (selectedVehicle.status === 'DRAFT') {
+      <p role="status">Complete the required fields and upload your documents to submit for review.</p>
     } @else {
     <div class="vahan-status-banner banner-under-review">
-      <span class="warn-icon-circle">⚠️</span>
       <div>
-        <strong>Under Review</strong>
-        <p>Your document is being verified. This usually takes 24-48 hours. We will notify you once the process is complete.</p>
+        <strong>Under review</strong>
+        <p>We will notify you when verification is complete.</p>
       </div>
     </div>
     }
 
     <div class="vehicle-form-card">
+      @if (vehicleLocked(selectedVehicle)) {
+      <dl class="verified-details">
+        @if (selectedVehicle.vehicleName) { <dt>Vehicle</dt><dd>{{ selectedVehicle.vehicleName }}</dd> }
+        @if (selectedVehicle.machineryModel) { <dt>Model</dt><dd>{{ selectedVehicle.machineryModel }}</dd> }
+        @if (selectedVehicle.regNumber) { <dt>Registration number</dt><dd>{{ selectedVehicle.regNumber }}</dd> }
+        @if (selectedVehicle.mfgYear) { <dt>Manufacturing year</dt><dd>{{ selectedVehicle.mfgYear }}</dd> }
+        @if (selectedVehicle.machineClass) { <dt>Class</dt><dd>{{ selectedVehicle.machineClass }}</dd> }
+        @if (selectedVehicle.chassisVin) { <dt>Chassis / VIN</dt><dd>{{ selectedVehicle.chassisVin }}</dd> }
+        @if (selectedVehicle.engineSerial) { <dt>Engine number</dt><dd>{{ selectedVehicle.engineSerial }}</dd> }
+        @if (selectedVehicle.powertrain) { <dt>Fuel</dt><dd>{{ selectedVehicle.powertrain }}</dd> }
+        @if (selectedVehicle.vehicleDescription) { <dt>Description</dt><dd>{{ selectedVehicle.vehicleDescription }}</dd> }
+        @if (selectedVehicle.documents?.insurance?.provider) { <dt>Insurance provider</dt><dd>{{ selectedVehicle.documents?.insurance?.provider }}</dd> }
+        @if (selectedVehicle.documents?.insurance?.policyNumber) { <dt>Policy number</dt><dd>{{ selectedVehicle.documents?.insurance?.policyNumber }}</dd> }
+      </dl>
+      <h4>Vehicle documents</h4>
+      <div class="verified-documents">
+        @if (selectedVehicle.documents?.rcFront?.url; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('RC front', url)">RC front</button>
+        }
+        @if (selectedVehicle.documents?.rcBack?.url; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('RC back', url)">RC back</button>
+        }
+        @if (selectedVehicle.documents?.insurance?.url; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Insurance', url)">Insurance</button>
+        }
+        @if (selectedVehicle.documents?.agreement?.url; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Agreement', url)">Agreement</button>
+        }
+        @if (selectedVehicle.documents?.photos?.front; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Front photo', url)">Front photo</button>
+        }
+        @if (selectedVehicle.documents?.photos?.side; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Side photo', url)">Side photo</button>
+        }
+        @if (selectedVehicle.documents?.photos?.rear; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Rear photo', url)">Rear photo</button>
+        }
+        @if (selectedVehicle.documents?.photos?.cabin; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Cabin photo', url)">Cabin photo</button>
+        }
+        @if (selectedVehicle.documents?.photos?.engineSerialPlate; as url) {
+          <button type="button" class="btn-view-sm" (click)="viewVehicleDocument('Engine plate', url)">Engine plate</button>
+        }
+      </div>
+      } @else {
       <!-- Selected Vehicle Type & Model Summary Card -->
       <div class="selected-model-summary-card">
         <div class="model-icon-box">
@@ -668,8 +714,8 @@
         <div class="form-group flex-1">
           <label class="form-label">REGISTRATION NUMBER <span class="req">*Required</span></label>
           <div class="input-with-badge">
-            <span class="reg-icon">💳</span>
-            <input type="text" class="form-input" placeholder="e.g. TN01AB1234" [(ngModel)]="selectedVehicle.regNumber" />
+            <span class="reg-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg></span>
+            <input type="text" class="form-input" placeholder="Enter registration number" [(ngModel)]="selectedVehicle.regNumber" />
           </div>
         </div>
         <button type="button" class="btn-vahan-fetch" (click)="fetchVahanDetails(selectedVehicle)" [disabled]="!selectedVehicle.regNumber || selectedVehicle.regNumber.trim().length < 4" [class.btn-disabled]="!selectedVehicle.regNumber || selectedVehicle.regNumber.trim().length < 4">
@@ -682,38 +728,36 @@
 
       <div class="form-row">
         <div class="form-group flex-1">
-          <label class="form-label">MFG. YEAR</label>
-          <input type="text" class="form-input" placeholder="e.g. 2023" [(ngModel)]="selectedVehicle.mfgYear" />
+          <label class="form-label">Model year</label>
+          <button type="button" class="option-trigger" aria-haspopup="dialog" aria-label="Manufacturing year" (click)="openPicker(optionDialog, selectedVehicle)">{{ selectedVehicle.mfgYear || 'Year' }}<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
         </div>
         <div class="form-group flex-2">
-          <label class="form-label">MACHINE CLASS</label>
-          <input type="text" class="form-input" placeholder="e.g. Earth Moving (Loader)" [(ngModel)]="selectedVehicle.machineClass" />
+          <label class="form-label">Vehicle class *</label>
+          <input type="text" class="form-input" placeholder="Enter class" [(ngModel)]="selectedVehicle.machineClass" />
         </div>
       </div>
 
       <div class="form-group">
         <div class="label-with-match">
-          <label class="form-label">CHASSIS / VIN NUMBER</label>
-          @if (selectedVehicle.chassisVin && selectedVehicle.chassisVin.length >= 17) {
-            <span class="match-badge">✓ 17/17 CHARS MATCH</span>
-          }
+          <label class="form-label">Chassis / VIN *</label>
+          <span class="vin-count" aria-live="polite" [class.complete]="selectedVehicle.chassisVin?.length === 17" [class.excess]="(selectedVehicle.chassisVin?.length || 0) > 17">{{ selectedVehicle.chassisVin?.length || 0 }}/17 characters</span>
         </div>
         <div class="input-with-badge">
-          <span class="vin-icon">🪪</span>
-          <input type="text" class="form-input" placeholder="Enter 17-digit Chassis / VIN No" [(ngModel)]="selectedVehicle.chassisVin" />
+          <span class="vin-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v16H3zM7 9h10M7 14h6"/></svg></span>
+          <input type="text" class="form-input" placeholder="Enter 17 characters" [ngModel]="selectedVehicle.chassisVin" (ngModelChange)="selectedVehicle.chassisVin = $event; vehicleValidationError = ''" [attr.aria-invalid]="!!selectedVehicle.chassisVin && selectedVehicle.chassisVin.length !== 17" autocapitalize="characters" spellcheck="false" />
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label">ENGINE SERIAL NUMBER</label>
         <div class="input-with-badge">
-          <span class="engine-icon">⚡</span>
+          <span class="engine-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2L4 14h7l-1 8 10-12h-7z"/></svg></span>
           <input type="text" class="form-input" placeholder="Enter Engine Serial No" [(ngModel)]="selectedVehicle.engineSerial" />
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">POWERTRAIN / FUEL ARCHETYPE</label>
+        <label class="form-label">Fuel type</label>
         <div class="fuel-archetype-pills">
           <button type="button" class="fuel-pill" [class.active]="selectedVehicle.powertrain === 'DIESEL'" (click)="selectedVehicle.powertrain = 'DIESEL'">⛽ DIESEL</button>
           <button type="button" class="fuel-pill" [class.active]="selectedVehicle.powertrain === 'PETROL'" (click)="selectedVehicle.powertrain = 'PETROL'">🛢️ PETROL</button>
@@ -727,26 +771,20 @@
         <textarea class="form-input form-textarea" rows="3" placeholder="Enter vehicle description or attachments..." [(ngModel)]="selectedVehicle.vehicleDescription"></textarea>
       </div>
 
-      <div class="save-vehicle-btn-wrap" style="margin-top: 14px; margin-bottom: 20px;">
-        <button type="button" class="btn-primary" (click)="saveVehicleDetails(selectedVehicle)" [disabled]="isSavingVehicle" style="width: 100%; padding: 12px; font-weight: 700; font-size: 14px;">
-          {{ isSavingVehicle ? 'Saving Details...' : '💾 Save Vehicle & RC Details' }}
-        </button>
-      </div>
-
       <!-- Documents Section -->
       <div class="eq-docs-header-row">
-        <h4 class="eq-docs-heading">EQUIPMENT DOCUMENTS (3)</h4>
+        <h4 class="eq-docs-heading">Vehicle documents (3)</h4>
         @if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
-          <span class="action-required-tag">2 Action items</span>
+          <span class="action-required-tag">Review required</span>
         }
       </div>
 
       <!-- RC Document Row -->
       <div class="eq-doc-row" [class.rejected-row]="!selectedVehicle.documents?.rcFront?.url && (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED')">
-        <div class="doc-icon-circle">📄</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h5"/></svg></div>
         <div class="doc-text-col">
-          <strong>Equipment / Vehicle RC</strong>
-          @if (selectedVehicle.documents?.rcFront?.url) {
+          <strong>Registration certificate</strong>
+          @if (selectedVehicle.documents?.rcFront?.url && selectedVehicle.documents?.rcBack?.url) {
             <p>{{ getCleanDocName(selectedVehicle.documents?.rcFront, 'RC_Front.png') }}</p>
           } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
             <p class="red-text">❶ Rejected • {{ selectedVehicle.rejectionReason || 'Document not attached' }}</p>
@@ -754,8 +792,8 @@
             <p>Not Attached</p>
           }
         </div>
-        @if (selectedVehicle.documents?.rcFront?.url) {
-          @if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
+        @if (selectedVehicle.documents?.rcFront?.url && selectedVehicle.documents?.rcBack?.url) {
+          <span class="upload-tick" aria-label="Uploaded">✓</span> @if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
             <span class="chip-status chip-pending">In Audit</span>
           } @else {
             <button class="btn-view-sm" (click)="viewVehicleDocument('Equipment / Vehicle RC', selectedVehicle.documents?.rcFront?.url)">View</button>
@@ -769,10 +807,11 @@
 
       <!-- Insurance Document Row -->
       <div class="eq-doc-row" [class.rejected-row]="!selectedVehicle.documents?.insurance?.url && (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED')">
-        <div class="doc-icon-circle">🛡️</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6zM8 12l3 3 5-6"/></svg></div>
         <div class="doc-text-col">
-          <strong>Equipment Insurance</strong>
+          <strong>Vehicle insurance</strong>
           @if (selectedVehicle.documents?.insurance?.url) {
+            <button type="button" class="btn-reupload-sm" (click)="reuploadDocument('insurance')">Edit policy</button>
             <p>{{ getCleanDocName(selectedVehicle.documents?.insurance, 'Insurance.pdf') }}</p>
           } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
             <p class="red-text">❶ Rejected • Expired or blurry document</p>
@@ -781,10 +820,10 @@
           }
         </div>
         @if (selectedVehicle.documents?.insurance?.url) {
-          @if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
+          <span class="upload-tick" aria-label="Uploaded">✓</span> @if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
             <span class="chip-status chip-pending">In Audit</span>
           } @else {
-            <button class="btn-view-sm" (click)="viewVehicleDocument('Equipment Insurance', selectedVehicle.documents?.insurance?.url)">View</button>
+            <button class="btn-view-sm" (click)="viewVehicleDocument('Vehicle insurance', selectedVehicle.documents?.insurance?.url)">View</button>
           }
         } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
           <button class="btn-reupload-sm" (click)="reuploadDocument('insurance')">⬆ Re-upload</button>
@@ -795,9 +834,9 @@
 
       <!-- Photos Document Row -->
       <div class="eq-doc-row" [class.rejected-row]="!hasUploadedPhotos(selectedVehicle) && (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED')">
-        <div class="doc-icon-circle">📷</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg></div>
         <div class="doc-text-col">
-          <strong>Equipment Photos</strong>
+          <strong>Vehicle photos</strong>
           @if (hasUploadedPhotos(selectedVehicle)) {
             <p>✔ {{ getUploadedPhotosCount(selectedVehicle) }}/4 Geotagged Photos Attached</p>
           } @else if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
@@ -807,7 +846,7 @@
           }
         </div>
         @if (hasUploadedPhotos(selectedVehicle)) {
-          @if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
+          <span class="upload-tick" aria-label="Uploaded">✓</span> @if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
             <span class="chip-status chip-pending">In Audit</span>
           } @else {
             <button class="btn-view-sm" (click)="reuploadDocument('photos')">View</button>
@@ -819,14 +858,8 @@
         }
       </div>
 
-      <!-- Activation / Re-upload Action Buttons -->
-      @if (selectedVehicle.status === 'Rejected' || selectedVehicle.status === 'REJECTED') {
-        <button class="btn-primary-yellow mt-4" (click)="submitVehicleForReverification()">Submit for Re-verification ➔</button>
-      } @else if (selectedVehicle.status === 'Under Review' || selectedVehicle.status === 'UNDER_REVIEW' || selectedVehicle.status === 'PENDING_VERIFICATION') {
-        <div class="active-allocation-banner under-review-banner mt-4">
-          <span>⏳</span> Verification Submitted — Under Review
-        </div>
-      } @else if ((selectedVehicle.status === 'Approved' || selectedVehicle.status === 'APPROVED' || selectedVehicle.status === 'Active' || selectedVehicle.isActive)) {
+      }
+      @if (vehicleLocked(selectedVehicle)) {
         @if (!selectedVehicle.isActive) {
           <button class="btn-primary-yellow mt-4" (click)="openActivateModal(selectedVehicle)">Set as Active Allocation Vehicle ➔</button>
         } @else {
@@ -835,6 +868,12 @@
           </div>
         }
       }
+    </div>
+    <div *ngIf="!vehicleLocked(selectedVehicle)" class="vehicle-submit">
+      @if (vehicleValidationError) { <p role="alert">{{ vehicleValidationError }}</p> }
+      <button class="btn-primary-yellow" (click)="saveVehicleDetails(selectedVehicle)" [disabled]="isSavingVehicle">
+        {{ isSavingVehicle ? 'Submitting…' : 'Save and submit for review' }}
+      </button>
     </div>
   </main>
   }
@@ -889,10 +928,7 @@
     <!-- VEHICLES TAB CONTENT -->
     @if (fleetTab === 'VEHICLES') {
       <div class="vehicles-list-grid" style="display: flex; flex-direction: column; gap: 10px;">
-        @for (v of (vehiclesList.length > 0 ? vehiclesList : [
-          { id: 101, vehicleName: 'JCB 3DX', category: 'Backhoe Loader', regNumber: 'TN 38 AB 4521', status: 'Idle', mfgYear: '2023', machineClass: 'Earth Moving' },
-          { id: 102, vehicleName: 'Tata EX 200', category: 'Excavator', regNumber: 'TN 11 AK 9081', status: 'Active', mfgYear: '2022', machineClass: 'Excavator' }
-        ]); track v.id) {
+        @for (v of vehiclesList; track v.id) {
           <div class="fleet-vehicle-card" (click)="openFleetVehicleDetail(v)" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;">
             <div style="display: flex; align-items: center; gap: 12px;">
               <div style="width: 44px; height: 44px; background: #f8fafc; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px;">
@@ -932,10 +968,10 @@
           🚜
         </div>
         <div style="flex: 1;">
-          <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a;">{{ selectedFleetVehicle?.vehicleName || 'JCB 3DX' }}</h3>
-          <p style="margin: 2px 0 6px 0; font-size: 13px; color: #64748b;">• {{ selectedFleetVehicle?.category || 'Backhoe Loader' }}</p>
+          <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a;">{{ selectedFleetVehicle?.vehicleName || '—' }}</h3>
+          <p style="margin: 2px 0 6px 0; font-size: 13px; color: #64748b;">• {{ selectedFleetVehicle?.category || '—' }}</p>
           <span style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; color: #0f172a;">
-            {{ selectedFleetVehicle?.regNumber || 'TN 38 AB 4521' }}
+            {{ selectedFleetVehicle?.regNumber || '—' }}
           </span>
         </div>
       </div>
@@ -973,11 +1009,11 @@
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
       <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
         <span style="display: block; font-size: 11px; color: #64748b;">Model Year</span>
-        <strong style="font-size: 14px; color: #0f172a; font-weight: 700;">{{ selectedFleetVehicle?.mfgYear || '2023' }}</strong>
+        <strong style="font-size: 14px; color: #0f172a; font-weight: 700;">{{ selectedFleetVehicle?.mfgYear || '—' }}</strong>
       </div>
       <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px;">
         <span style="display: block; font-size: 11px; color: #64748b;">Machine Class</span>
-        <strong style="font-size: 14px; color: #0f172a; font-weight: 700;">{{ selectedFleetVehicle?.machineClass || 'Earth Moving' }}</strong>
+        <strong style="font-size: 14px; color: #0f172a; font-weight: 700;">{{ selectedFleetVehicle?.machineClass || '—' }}</strong>
       </div>
     </div>
 
@@ -1047,10 +1083,7 @@
         @for (t of dynamicVehicleTypes; track t.id) {
           <div class="v-option-card" [class.selected]="newVehicle.vehicleTypeId === t.id || newVehicle.category === t.name" (click)="selectVehicleTypeCard(t)">
             <div class="opt-icon-box">
-              <img *ngIf="t.iconUrl" [src]="t.iconUrl" (error)="onImgError($event)" class="opt-type-img" alt="icon" />
-              <span class="emoji-icon">
-                {{ t.code === 'CAR' || t.name === 'Car' ? '🚗' : (t.code === 'AUTO' || t.name === 'Auto' ? '🛺' : (t.code === 'BIKE' || t.name === 'Bike' ? '🏍️' : '🚜')) }}
-              </span>
+              <img [src]="t.iconUrl || defaultVehicleImage" (error)="onImgError($event)" class="opt-type-img" alt="" />
             </div>
             <div class="opt-info">
               <h4>{{ t.name }}</h4>
@@ -1121,11 +1154,11 @@
     <!-- Category Filter Pills (DYNAMIC FROM ADMIN API) -->
     <div class="subcat-filter-pills">
       <button class="sub-pill" [class.active]="machinerySubCategoryFilter === 'All'"
-        (click)="machinerySubCategoryFilter = 'All'">All</button>
+        (click)="filterModels('All')">All</button>
       @if (dynamicModels.length > 0) {
         @for (mod of dynamicModels; track mod.id) {
           <button class="sub-pill" [class.active]="machinerySubCategoryFilter === mod.name"
-            (click)="machinerySubCategoryFilter = mod.name">{{ mod.name }}</button>
+            (click)="filterModels(mod.name)">{{ mod.name }}</button>
         }
       }
     </div>
@@ -1225,8 +1258,8 @@
         <div class="form-group flex-1">
           <label class="form-label">REGISTRATION NUMBER <span class="req">*Required</span></label>
           <div class="input-with-badge">
-            <span class="reg-icon">💳</span>
-            <input type="text" class="form-input" [(ngModel)]="newVehicle.regNumber" placeholder="TN 38 AB 4521" />
+            <span class="reg-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg></span>
+            <input type="text" class="form-input" [(ngModel)]="newVehicle.regNumber" placeholder="Enter registration number" />
           </div>
         </div>
         <button type="button" class="btn-vahan-fetch" (click)="fetchVahanDetails(newVehicle)" [disabled]="!newVehicle.regNumber || newVehicle.regNumber.trim().length < 4" [class.btn-disabled]="!newVehicle.regNumber || newVehicle.regNumber.trim().length < 4">
@@ -1240,44 +1273,38 @@
 
       <div class="form-row">
         <div class="form-group flex-1">
-          <label class="form-label">MFG. YEAR</label>
-          <select class="form-input form-select" [(ngModel)]="newVehicle.mfgYear">
-            <option value="2024">2024</option>
-            <option value="2023">2023</option>
-            <option value="2022">2022</option>
-            <option value="2021">2021</option>
-            <option value="2020">2020</option>
-          </select>
+          <label class="form-label">Model year</label>
+          <button type="button" class="option-trigger" aria-haspopup="dialog" aria-label="Manufacturing year" (click)="openPicker(optionDialog, newVehicle)">{{ newVehicle.mfgYear || 'Year' }}<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
         </div>
         <div class="form-group flex-2">
-          <label class="form-label">MACHINE CLASS <span class="req">*Required</span></label>
+          <label class="form-label">Vehicle class <span class="req">*Required</span></label>
           <input type="text" class="form-input" [(ngModel)]="newVehicle.machineClass"
-            placeholder="e.g. Earth Moving (Loader)" />
+            placeholder="Enter vehicle class" />
         </div>
       </div>
 
       <div class="form-group">
         <div class="label-with-match">
-          <label class="form-label">CHASSIS / VIN NUMBER <span class="req">*Required</span></label>
-          <span class="match-badge">✓ 17/17 CHARS VALID</span>
+          <label class="form-label">Chassis / VIN *</label>
+          <span class="vin-count" aria-live="polite" [class.complete]="newVehicle.chassisVin?.length === 17" [class.excess]="(newVehicle.chassisVin?.length || 0) > 17">{{ newVehicle.chassisVin?.length || 0 }}/17 characters</span>
         </div>
         <div class="input-with-badge">
-          <span class="vin-icon">🪪</span>
-          <input type="text" class="form-input" [(ngModel)]="newVehicle.chassisVin"
-            placeholder="e.g. MA1PB45JC9L088921" />
+          <span class="vin-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v16H3zM7 9h10M7 14h6"/></svg></span>
+          <input type="text" class="form-input" [ngModel]="newVehicle.chassisVin" (ngModelChange)="newVehicle.chassisVin = $event; vehicleValidationError = ''" [attr.aria-invalid]="!!newVehicle.chassisVin && newVehicle.chassisVin.length !== 17" autocapitalize="characters" spellcheck="false"
+            placeholder="Enter 17 characters" />
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label">ENGINE SERIAL NUMBER</label>
         <div class="input-with-badge">
-          <span class="engine-icon">⚡</span>
-          <input type="text" class="form-input" [(ngModel)]="newVehicle.engineSerial" placeholder="4H3829K912048E" />
+          <span class="engine-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2L4 14h7l-1 8 10-12h-7z"/></svg></span>
+          <input type="text" class="form-input" [(ngModel)]="newVehicle.engineSerial" placeholder="Enter engine number" />
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">POWERTRAIN / FUEL ARCHETYPE</label>
+        <label class="form-label">Fuel type</label>
         <div class="fuel-archetype-pills">
           <button class="fuel-pill" [class.active]="newVehicle.powertrain === 'DIESEL'"
             (click)="newVehicle.powertrain = 'DIESEL'">⛽ DIESEL</button>
@@ -1293,35 +1320,35 @@
       <div class="form-group">
         <label class="form-label">VEHICLE DESCRIPTION <span class="char-count">(0/250 CHARS)</span></label>
         <textarea class="form-input form-textarea" rows="3" [(ngModel)]="newVehicle.vehicleDescription"
-          placeholder="JCB 3DX with extended dipper arm, rock breaker line installed, heavy duty teeth"></textarea>
+          placeholder="Optional vehicle details"></textarea>
       </div>
 
       <!-- Equipment Documents List (Screenshots 2 & 5) -->
-      <h4 class="eq-docs-heading">EQUIPMENT DOCUMENTS</h4>
+      <h4 class="eq-docs-heading">Vehicle documents</h4>
       <div class="notice-box-light">
-        <span class="info-icon">ⓘ</span>
+        <span class="info-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.3"/></svg></span>
         <p>Make sure all documents are clear, valid and belong to you.</p>
       </div>
 
       <!-- Document 1: Equipment / Vehicle RC -->
       <div class="eq-doc-row" (click)="openVehicleDocumentUpload('RC')">
-        <div class="doc-icon-circle">📄</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h5"/></svg></div>
         <div class="doc-text-col">
-          <strong>Equipment / Vehicle RC</strong>
-          <small [style.color]="newVehicle.documents?.rcFront?.url ? '#15803d' : '#94a3b8'">
-            {{ newVehicle.documents?.rcFront?.url ? 'Uploaded' : 'Pending' }}
+          <strong>Registration certificate</strong>
+          <small [style.color]="newVehicle.documents?.rcFront?.url && newVehicle.documents?.rcBack?.url ? '#15803d' : '#94a3b8'">
+            {{ newVehicle.documents?.rcFront?.url && newVehicle.documents?.rcBack?.url ? 'Uploaded' : 'Pending' }}
           </small>
         </div>
-        <span class="status-check-badge" [class.done]="newVehicle.documents?.rcFront?.url">
-          {{ newVehicle.documents?.rcFront?.url ? '✓' : '›' }}
+        <span class="status-check-badge" [class.done]="newVehicle.documents?.rcFront?.url && newVehicle.documents?.rcBack?.url">
+          {{ newVehicle.documents?.rcFront?.url && newVehicle.documents?.rcBack?.url ? '✓' : '›' }}
         </span>
       </div>
 
-      <!-- Document 2: Equipment Insurance -->
+      <!-- Document 2: Vehicle insurance -->
       <div class="eq-doc-row" (click)="openVehicleDocumentUpload('INSURANCE')">
-        <div class="doc-icon-circle">🛡️</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6zM8 12l3 3 5-6"/></svg></div>
         <div class="doc-text-col">
-          <strong>Equipment Insurance</strong>
+          <strong>Vehicle insurance</strong>
           <small [style.color]="newVehicle.documents?.insurance?.url ? '#15803d' : '#94a3b8'">
             {{ newVehicle.documents?.insurance?.url ? 'Uploaded' : 'Pending' }}
           </small>
@@ -1331,11 +1358,11 @@
         </span>
       </div>
 
-      <!-- Document 3: Equipment Photos -->
+      <!-- Document 3: Vehicle photos -->
       <div class="eq-doc-row" (click)="openVehicleDocumentUpload('PHOTOS')">
-        <div class="doc-icon-circle">📷</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg></div>
         <div class="doc-text-col">
-          <strong>Equipment Photos</strong>
+          <strong>Vehicle photos</strong>
           <small [style.color]="newVehicle.documents?.photos?.front ? '#15803d' : '#94a3b8'">
             {{ newVehicle.documents?.photos?.front ? 'Uploaded' : 'Pending' }}
           </small>
@@ -1347,7 +1374,7 @@
 
       <!-- Document 4: Rental / Lease Agreement -->
       <div class="eq-doc-row" (click)="openVehicleDocumentUpload('AGREEMENT')">
-        <div class="doc-icon-circle">📋</div>
+        <div class="doc-icon-circle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM9 12h6m-6 4h4"/></svg></div>
         <div class="doc-text-col">
           <strong>Rental / Lease Agreement</strong>
           <small [style.color]="newVehicle.documents?.agreement?.url ? '#15803d' : '#94a3b8'">
@@ -1359,17 +1386,13 @@
         </span>
       </div>
 
-      <button
-        class="btn-primary-yellow mt-4"
-        [disabled]="isSubmittingVehicle || !newVehicle.documents?.rcFront?.url || !newVehicle.documents?.insurance?.url || !newVehicle.documents?.photos?.front"
-        (click)="submitVehicleVerification()">
-        @if (isSubmittingVehicle) {
-          <span>⏳ Processing...</span>
-        } @else {
-          <span>Continue ➔</span>
-        }
-      </button>
-      <p class="save-progress-text">You can save your progress and complete the remaining documents later.</p>
+      <div class="vehicle-submit">
+        @if (vehicleValidationError) { <p role="alert">{{ vehicleValidationError }}</p> }
+        <button class="btn-primary-yellow" [disabled]="isSubmittingVehicle" (click)="submitVehicleVerification()">
+          {{ isSubmittingVehicle ? 'Submitting…' : 'Submit for review' }}
+        </button>
+      </div>
+      <p class="save-progress-text">Upload both sides of your RC, your insurance document and a front photo.</p>
     </div>
   </main>
   }
@@ -1387,14 +1410,14 @@
       <div class="form-group">
         <label class="form-label">Registration Number</label>
         <input type="text" class="form-input" [(ngModel)]="rcForm.regNumber"
-          (ngModelChange)="newVehicle.regNumber = $event" placeholder="eg., TN 11 AK 6045" />
+          (ngModelChange)="newVehicle.regNumber = $event" placeholder="Enter registration number" />
       </div>
 
       <!-- Front Side Dropzone -->
       <div class="upload-dropzone-large" (click)="triggerUploadModal('RC_FRONT')">
         @if (!rcForm.frontPreview) {
         <div class="drop-placeholder">
-          <span class="drop-icon">📷</span>
+          <span class="drop-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg></span>
           <strong>Upload Front Side</strong>
           <p>JPEG, PNG up to 5MB</p>
         </div>
@@ -1403,8 +1426,7 @@
           <img [src]="rcForm.frontPreview" alt="Front RC" />
           <div class="preview-overlay">
             <span>Front Side Uploaded</span>
-            <button class="btn-remove-chip" (click)="$event.stopPropagation(); rcForm.frontPreview=''">🗑️
-              Remove</button>
+            <button class="btn-remove-chip" (click)="$event.stopPropagation(); rcForm.frontPreview=''"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove</button>
           </div>
         </div>
         }
@@ -1414,7 +1436,7 @@
       <div class="upload-dropzone-large" (click)="triggerUploadModal('RC_BACK')">
         @if (!rcForm.backPreview) {
         <div class="drop-placeholder">
-          <span class="drop-icon">📷</span>
+          <span class="drop-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg></span>
           <strong>Upload Back Side</strong>
           <p>JPEG, PNG up to 5MB</p>
         </div>
@@ -1423,15 +1445,14 @@
           <img [src]="rcForm.backPreview" alt="Back RC" />
           <div class="preview-overlay">
             <span>Back Side Uploaded</span>
-            <button class="btn-remove-chip" (click)="$event.stopPropagation(); rcForm.backPreview=''">🗑️
-              Remove</button>
+            <button class="btn-remove-chip" (click)="$event.stopPropagation(); rcForm.backPreview=''"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove</button>
           </div>
         </div>
         }
       </div>
 
       <div class="notice-box-light">
-        <span class="info-icon">ⓘ</span>
+        <span class="info-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.3"/></svg></span>
         <p>Document must match the registered equipment details.</p>
       </div>
 
@@ -1444,7 +1465,7 @@
   @if (currentView === 'UPLOAD_VEHICLE_INSURANCE') {
   <header class="sub-header">
     <button class="btn-back" (click)="goBackFromDocUpload()">‹</button>
-    <h2>Equipment Insurance</h2>
+    <h2>Vehicle insurance</h2>
     <span class="spacer"></span>
   </header>
 
@@ -1467,8 +1488,7 @@
           <img [src]="insuranceForm.previewUrl" alt="Insurance" />
           <div class="preview-overlay">
             <span>Insurance Policy Uploaded</span>
-            <button class="btn-remove-chip" (click)="$event.stopPropagation(); insuranceForm.previewUrl=''">🗑️
-              Remove</button>
+            <button class="btn-remove-chip" (click)="$event.stopPropagation(); insuranceForm.previewUrl=''"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove</button>
           </div>
         </div>
         }
@@ -1476,13 +1496,13 @@
 
       <div class="form-group">
         <label class="form-label">Policy Number (Optional)</label>
-        <input type="text" class="form-input" [(ngModel)]="insuranceForm.policyNumber" placeholder="e.g. POL-992-12X" />
+        <input type="text" class="form-input" [(ngModel)]="insuranceForm.policyNumber" placeholder="Enter policy number" />
       </div>
 
       <div class="form-group">
         <label class="form-label">Provider Name (Optional)</label>
         <input type="text" class="form-input" [(ngModel)]="insuranceForm.providerName"
-          placeholder="e.g. Heavy Duty Insure" />
+          placeholder="Enter insurance provider" />
       </div>
 
       <button class="btn-primary-yellow" (click)="saveInsuranceDocument()">Submit Document</button>
@@ -1517,8 +1537,7 @@
           <img [src]="agreementForm.previewUrl" alt="Agreement" />
           <div class="preview-overlay">
             <span>Agreement Uploaded</span>
-            <button class="btn-remove-chip" (click)="$event.stopPropagation(); agreementForm.previewUrl=''">🗑️
-              Remove</button>
+            <button class="btn-remove-chip" (click)="$event.stopPropagation(); agreementForm.previewUrl=''"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove</button>
           </div>
         </div>
         }
@@ -1526,11 +1545,7 @@
 
       <div class="form-group">
         <label class="form-label">Agreement type</label>
-        <select class="form-input form-select" [(ngModel)]="agreementForm.type">
-          <option value="Lease Agreement">Lease Agreement</option>
-          <option value="Power of Attorney">Power of Attorney</option>
-          <option value="Owner Permission Letter">Owner Permission Letter</option>
-        </select>
+        <button type="button" class="option-trigger" aria-haspopup="dialog" aria-label="Agreement type" (click)="openPicker(optionDialog, null)">{{ agreementForm.type }}<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
 
       <div class="form-group">
@@ -1547,7 +1562,7 @@
   @if (currentView === 'UPLOAD_VEHICLE_PHOTOS') {
   <header class="sub-header">
     <button class="btn-back" (click)="goBackFromDocUpload()">‹</button>
-    <h2>Equipment Photos</h2>
+    <h2>Vehicle photos</h2>
     <span class="spacer"></span>
   </header>
 
@@ -1999,3 +2014,14 @@
   }
 </div>
 <app-language-switcher [(isOpen)]="isLanguageModalOpen" displayMode="bottom-sheet" (languageChanged)="onLanguageChanged($event)"></app-language-switcher>
+
+<dialog #optionDialog class="vehicle-options" aria-labelledby="option-title" (click)="onPickerBackdrop($event, optionDialog)">
+  <header><h3 id="option-title">{{ pickerVehicle ? 'Manufacturing year' : 'Agreement type' }}</h3>
+    <button type="button" aria-label="Close options" (click)="optionDialog.close()"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="picker-options" [class.years]="pickerVehicle">
+    @for (value of (pickerVehicle ? modelYears : agreementTypes); track value) {
+      <button type="button" [attr.aria-pressed]="value === (pickerVehicle ? pickerVehicle.mfgYear : agreementForm.type)" (click)="chooseOption(optionDialog, value)">{{ value }}</button>
+    }
+  </div>
+</dialog>

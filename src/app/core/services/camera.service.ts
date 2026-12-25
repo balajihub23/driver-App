@@ -28,7 +28,7 @@ export class CameraService {
     }
   }
 
-  capturePhoto(videoElement: HTMLVideoElement, fileName: string = 'captured_photo.jpg'): File | null {
+  async capturePhoto(videoElement: HTMLVideoElement, fileName: string = 'captured_photo.jpg'): Promise<File | null> {
     if (!videoElement || !videoElement.videoWidth) return null;
 
     const canvas = document.createElement('canvas');
@@ -39,9 +39,9 @@ export class CameraService {
     if (!ctx) return null;
 
     ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-
-    return this.dataURLtoFile(dataUrl, fileName);
+    return new Promise(resolve=>canvas.toBlob(blob=>{
+      resolve(blob ? new File([blob],fileName,{type:blob.type}) : null);
+    },'image/jpeg',0.9));
   }
 
   stopCamera(videoElement?: HTMLVideoElement): void {
@@ -73,15 +73,5 @@ export class CameraService {
     }
   }
 
-  private dataURLtoFile(dataurl: string, filename: string): File {
-    const arr = dataurl.split(',');
-    const mime = arr[0].match(/:(.*?);/)?.[1] || 'image/jpeg';
-    const bstr = atob(arr[1]);
-    let n = bstr.length;
-    const u8arr = new Uint8Array(n);
-    while (n--) {
-      u8arr[n] = bstr.charCodeAt(n);
-    }
-    return new File([u8arr], filename, { type: mime });
-  }
+
 }

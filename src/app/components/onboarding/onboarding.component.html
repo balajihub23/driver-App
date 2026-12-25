@@ -22,8 +22,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">Email Address</label>
-          <input type="email" class="form-control" placeholder="e.g., john@gmail.com" [(ngModel)]="formData.email" />
+          <label class="form-label">Email address (optional)</label>
+          <input type="email" class="form-control" placeholder="e.g., john@gmail.com" [(ngModel)]="formData.email" (input)="emailInvalid = false" />
+          @if (emailInvalid) { <small role="alert" style="color:#b91c1c">Enter a valid email address.</small> }
         </div>
 
         <div class="form-group custom-select-group">
@@ -186,7 +187,9 @@
               [class.selected]="formData.vehicleType === vType.name" 
               (click)="selectVehicleTypeCard(vType)"
             >
-              <span class="icon">{{ getVehicleIcon(vType.name) }}</span>
+              @if (vType.iconUrl?.startsWith('http') || vType.iconUrl?.startsWith('data:image')) {
+                <img [src]="vType.iconUrl" alt="" width="48" height="48" style="object-fit:contain">
+              } @else { <span class="icon">{{ getVehicleIcon(vType.name) }}</span> }
               <div>
                 <h4>{{ vType.name }}</h4>
                 <p>{{ vType.description || getVehicleDescription(vType.name) }}</p>
@@ -212,7 +215,7 @@
             <span 
               class="tab" 
               [class.active]="activeMachineryTab === tab" 
-              (click)="activeMachineryTab = tab; selectedModel = undefined"
+              (click)="chooseModelGroup(tab)"
             >
               {{ tab }}
             </span>
@@ -226,6 +229,9 @@
               [class.selected]="selectedModel?.id === model.id" 
               (click)="selectedModel = model"
             >
+              @if (model.iconUrl?.startsWith('http') || model.iconUrl?.startsWith('data:image')) {
+                <img [src]="model.iconUrl" alt="" width="48" height="48" style="object-fit:contain">
+              }
               <strong>{{ model.name }}</strong>
               <p>{{ model.specs || model.sub || 'Construction Machinery' }}</p>
             </div>

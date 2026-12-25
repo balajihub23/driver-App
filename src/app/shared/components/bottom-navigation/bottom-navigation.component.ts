@@ -18,7 +18,7 @@ export class BottomNavigationComponent implements OnInit {
   router = inject(Router);
   platformId = inject(PLATFORM_ID);
 
-  isPendingVerification: boolean = false;
+  isPendingVerification: boolean = true;
   isFleetDriver: boolean = false;
   showVerificationModal: boolean = false;
   supportPhone: string = '+91 98765 43210';
@@ -33,12 +33,12 @@ export class BottomNavigationComponent implements OnInit {
       }
     }
 
-    this.driverService.getProfile().subscribe({
+    this.driverService.accessProfile().subscribe({
       next: (res) => {
         const profile = (res && res.success && res.data) ? res.data : (res && res.phone ? res : null);
         if (profile) {
           const status = (profile.status || '').toUpperCase();
-          this.isPendingVerification = (status === 'PENDING_VERIFICATION' || status === 'DRAFT');
+          this.isPendingVerification = profile.workEligible !== true;
           if (profile.operationType === 'FLEET' || profile.role === 'FLEET_OWNER') {
             this.isFleetDriver = true;
           }

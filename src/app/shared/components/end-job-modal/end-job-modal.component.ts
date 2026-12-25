@@ -26,15 +26,15 @@ export class EndJobModalComponent {
     if (input.files && input.files[0]) {
       const file = input.files[0];
       this.selectedFile = file;
-      const reader = new FileReader();
-      reader.onload = (e: any) => {
-        this.photoPreviewUrl = e.target.result;
-      };
-      reader.readAsDataURL(file);
+      if (this.photoPreviewUrl) URL.revokeObjectURL(this.photoPreviewUrl);
+      this.photoPreviewUrl = URL.createObjectURL(file);
     }
   }
 
+  ngOnDestroy(): void { this.removePhoto(); }
+
   removePhoto(): void {
+    if (this.photoPreviewUrl) URL.revokeObjectURL(this.photoPreviewUrl);
     this.selectedFile = null;
     this.photoPreviewUrl = '';
   }

@@ -35,17 +35,14 @@ export const routes: Routes = [
   },
   {
     path: 'profile',
-    canActivate: [verificationGuard],
     loadComponent: () => import('./components/profile/profile.component').then(m => m.ProfileComponent)
   },
   {
     path: 'notifications',
-    canActivate: [verificationGuard],
     loadComponent: () => import('./components/notifications/notifications.component').then(m => m.NotificationsComponent)
   },
   {
     path: 'support',
-    canActivate: [verificationGuard],
     loadComponent: () => import('./components/support/support.component').then(m => m.SupportComponent)
   },
   {

@@ -7,15 +7,9 @@ export const verificationGuard: CanActivateFn = () => {
   const driverService = inject(DriverService);
   const router = inject(Router);
 
-  return driverService.getProfile().pipe(
-    map((res) => {
-      const profile = (res && res.success && res.data) ? res.data : (res && res.phone ? res : null);
-      if (profile && (profile.status || '').toUpperCase() === 'PENDING_VERIFICATION') {
-        router.navigate(['/dashboard']);
-        return false;
-      }
-      return true;
-    }),
-    catchError(() => of(true))
+  const denied = router.createUrlTree(['/dashboard']);
+  return driverService.accessProfile().pipe(
+    map(res => (res?.data ?? res)?.workEligible === true ? true : denied),
+    catchError(() => of(denied))
   );
 };

@@ -1,3 +1,5 @@
+import { validEmail } from '../../core/email-validation';
+import { forkJoin } from 'rxjs';
 import { Component, OnInit, inject, PLATFORM_ID, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -429,9 +431,13 @@ export class ProfileComponent implements OnInit {
         if (params['action'] === 'upload_rc' || params['action'] === 'add') {
           setTimeout(() => {
             this.applyOnboardingVehicleType();
-            // Look for existing blank placeholder vehicle first, or first vehicle in list
-            const blankVehicle = this.vehiclesList?.find(v => !v.regNumber || !v.regNumber.trim());
-            const targetVehicle = blankVehicle || (this.vehiclesList && this.vehiclesList.length > 0 ? this.vehiclesList[0] : null);
+            // Only the RC shortcut may open an existing registered vehicle.
+            const blankVehicle = this.vehiclesList?.find(v => !this.vehicleLocked(v) && !v.regNumber?.trim());
+            const targetVehicle = blankVehicle || (params['action'] === 'upload_rc' ? this.vehiclesList?.[0] : null);
+            if (!targetVehicle && params['action'] === 'add') {
+              this.startAddVehicleFlow();
+              return;
+            }
 
             if (targetVehicle) {
               this.selectedVehicle = targetVehicle;
@@ -635,6 +641,12 @@ export class ProfileComponent implements OnInit {
     return trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:image/') || trimmed.startsWith('assets/') || trimmed.startsWith('/');
   }
 
+  filterModels(name: string): void {
+    this.machinerySubCategoryFilter = name;
+    const first = this.filteredMachineryModels[0];
+    if (first) this.selectMachineryOption(first);
+  }
+
   selectMachineryOption(m: any): void {
     if (!m) return;
     this.newVehicle.machineryModel = m.name;
@@ -694,14 +706,14 @@ export class ProfileComponent implements OnInit {
 
             const existingLocal = this.vehiclesList.find(v => v.id === item.id || (v.regNumber && v.regNumber === item.regNumber));
 
-            const rcFront = item.rcFrontUrl || existingLocal?.documents?.rcFront?.url || '';
-            const rcBack = item.rcBackUrl || existingLocal?.documents?.rcBack?.url || '';
-            const insurance = item.insuranceUrl || existingLocal?.documents?.insurance?.url || '';
-            const photoFront = item.frontPhotoUrl || existingLocal?.documents?.photos?.front || '';
-            const photoSide = item.sidePhotoUrl || existingLocal?.documents?.photos?.side || '';
-            const photoRear = item.rearPhotoUrl || existingLocal?.documents?.photos?.rear || '';
-            const photoCabin = item.cabinPhotoUrl || existingLocal?.documents?.photos?.cabin || '';
-            const photoEngine = item.enginePlatePhotoUrl || existingLocal?.documents?.photos?.engineSerialPlate || '';
+            const rcFront = item.rcFrontUrl || '';
+            const rcBack = item.rcBackUrl || '';
+            const insurance = item.insuranceUrl || '';
+            const photoFront = item.frontPhotoUrl || '';
+            const photoSide = item.sidePhotoUrl || '';
+            const photoRear = item.rearPhotoUrl || '';
+            const photoCabin = item.cabinPhotoUrl || '';
+            const photoEngine = item.enginePlatePhotoUrl || '';
 
             const isRegTemp = !item.regNumber || item.regNumber.startsWith('TN00TEMP') || item.regNumber.startsWith('TN-XX-TEMP');
 
@@ -712,7 +724,7 @@ export class ProfileComponent implements OnInit {
               vehicleSubModelId: item.vehicleSubModelId,
               regNumber: isRegTemp ? '' : item.regNumber,
               vehicleName: item.vehicleName || item.machineryModel || 'Vehicle',
-              category: item.category || item.vehicleTypeName || 'Machinery',
+              category: item.category || item.vehicleTypeName || '',
               machineryModel: item.machineryModel || item.vehicleModelName || item.vehicleName,
               machinerySubCategory: item.machinerySubCategory || '',
               experience: item.experience || '',
@@ -721,9 +733,9 @@ export class ProfileComponent implements OnInit {
               fetchMode: item.fetchMode || 'MANUAL',
               mfgYear: item.mfgYear || '',
               machineClass: item.machineClass || '',
-              chassisVin: (item.chassisVin && !item.chassisVin.startsWith('MA1PB45') && !item.chassisVin.startsWith('MAT7045')) ? item.chassisVin : '',
-              engineSerial: (item.engineSerial && !item.engineSerial.startsWith('4H3829') && !item.engineSerial.startsWith('4H020')) ? item.engineSerial : '',
-              powertrain: item.powertrain || 'DIESEL',
+              chassisVin: item.chassisVin || '',
+              engineSerial: item.engineSerial || '',
+              powertrain: item.powertrain || '',
               isVahanSynced: isRegTemp ? false : (item.isVahanSynced ?? false),
               submittedOn: item.submittedOn || 'Recent',
               vehicleDescription: item.vehicleDescription || '',
@@ -731,7 +743,7 @@ export class ProfileComponent implements OnInit {
               documents: {
                 rcFront: { name: rcFront ? 'RC_Front.png' : '', url: rcFront, status: rcFront ? 'VERIFIED' : 'NOT_UPLOADED' },
                 rcBack: { name: rcBack ? 'RC_Back.png' : '', url: rcBack, status: rcBack ? 'VERIFIED' : 'NOT_UPLOADED' },
-                insurance: { name: insurance ? 'Insurance.pdf' : '', url: insurance, status: insurance ? 'VERIFIED' : 'NOT_UPLOADED' },
+                insurance: { policyNumber: item.insurancePolicyNumber, provider: item.insuranceProvider, name: insurance ? 'Insurance.pdf' : '', url: insurance, status: insurance ? 'VERIFIED' : 'NOT_UPLOADED' },
                 photos: {
                   front: photoFront,
                   side: photoSide,
@@ -761,7 +773,7 @@ export class ProfileComponent implements OnInit {
             if (!isApprovedVehicle(v.status)) {
               v.isActive = false;
               if (v.status !== 'Rejected' && v.status !== 'REJECTED') {
-                v.status = 'Under Review';
+                v.status = v.status === 'DRAFT' || this.missingVehicleInfo(v) ? 'DRAFT' : 'Under Review';
               }
             }
           });
@@ -824,45 +836,78 @@ export class ProfileComponent implements OnInit {
 
   isSavingVehicle: boolean = false;
 
-  saveVehicleDetails(vehicle: DriverVehicle | null): void {
-    if (!vehicle || !vehicle.id) return;
-    this.isSavingVehicle = true;
+  readonly currentYear = new Date().getFullYear();
+  readonly modelYears = Array.from({ length: this.currentYear - 1899 }, (_, i) => String(this.currentYear - i));
+  readonly agreementTypes = ['Lease Agreement', 'Power of Attorney', 'Owner Permission Letter'];
+  pickerVehicle: DriverVehicle | null = null;
 
-    const payload = {
-      vehicleTypeId: vehicle.vehicleTypeId,
-      vehicleModelId: vehicle.vehicleModelId,
-      vehicleSubModelId: vehicle.vehicleSubModelId,
-      vehicleName: vehicle.vehicleName || vehicle.machineryModel || 'Vehicle',
-      category: vehicle.category,
-      machineryModel: vehicle.machineryModel || vehicle.vehicleName,
-      machinerySubCategory: vehicle.machinerySubCategory,
-      regNumber: vehicle.regNumber,
-      mfgYear: vehicle.mfgYear,
-      machineClass: vehicle.machineClass,
-      chassisVin: vehicle.chassisVin,
-      engineSerial: vehicle.engineSerial,
-      powertrain: vehicle.powertrain,
-      vehicleDescription: vehicle.vehicleDescription,
-      status: vehicle.status || 'UNDER_REVIEW'
-    };
+  onPickerBackdrop(event: MouseEvent, dialog: HTMLDialogElement): void {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  }
 
-    this.http.put<any>(`${environment.serverApi}/api/v1/vehicles/${vehicle.id}`, payload).subscribe({
-      next: (res) => {
-        this.isSavingVehicle = false;
-        this.vehicleValidationError = '';
-        if (res && res.success && res.data) {
-          Object.assign(vehicle, res.data);
-        }
-      },
-      error: (err) => {
-        this.isSavingVehicle = false;
-        console.error('Failed to update vehicle details:', err);
-      }
+  openPicker(dialog: HTMLDialogElement, vehicle: DriverVehicle | null): void {
+    this.pickerVehicle = vehicle;
+    dialog.showModal();
+    requestAnimationFrame(() => {
+      const options = dialog.querySelector('.picker-options');
+      if (options) options.scrollTop = 0;
+      dialog.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
     });
   }
 
+  chooseOption(dialog: HTMLDialogElement, value: string): void {
+    if (this.pickerVehicle) this.pickerVehicle.mfgYear = value;
+    else this.agreementForm.type = value;
+    dialog.close();
+  }
+
+  vehicleLocked(vehicle?: DriverVehicle | null): boolean {
+    return !!vehicle && (vehicle.isActive || ['APPROVED', 'ACTIVE'].includes(vehicle.status?.toUpperCase()));
+  }
+
+  private validateSubmission(vehicle: DriverVehicle): string {
+    if (this.vehicleLocked(vehicle)) return 'Approved vehicle details are read-only.';
+    const normalize = (value?: string) => (value || '').toUpperCase().replace(/[\s-]/g, '');
+    const number = normalize(vehicle.regNumber);
+    if (!number) return 'Please fill out the registration number.';
+    if (!/^(?:[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})$/.test(number)) {
+      return 'Enter a valid registration number, such as TN 22 AB 1234 or 24 BH 1234 AA.';
+    }
+    if (this.vehiclesList.some(other => other !== vehicle && (!vehicle.id || other.id !== vehicle.id)
+        && normalize(other.regNumber) === number)) {
+      return 'This registration number is already on your account. Edit the existing vehicle instead.';
+    }
+    vehicle.regNumber = number;
+    if (vehicle.chassisVin && (vehicle.chassisVin.length !== 17 || /\s/.test(vehicle.chassisVin))) {
+      return 'Chassis / VIN must be 17 characters without spaces.';
+    }
+    return this.missingVehicleInfo(vehicle);
+  }
+
+  private missingVehicleInfo(vehicle: DriverVehicle): string {
+    if (!vehicle.regNumber?.trim()) return 'Please fill out the registration number.';
+    if (!vehicle.machineClass?.trim()) return 'Please fill out the vehicle class.';
+    if (!vehicle.chassisVin?.trim()) return 'Please fill out the chassis or VIN number.';
+    const docs = vehicle.documents;
+    if (!docs?.rcFront?.url || !docs.rcBack?.url) return 'Upload both sides of the registration certificate.';
+    if (!docs.insurance?.url) return 'Upload the insurance document.';
+    if (!docs.photos?.front) return 'Upload a front photo of the vehicle.';
+    return '';
+  }
+
+  saveVehicleDetails(vehicle: DriverVehicle | null): void {
+    if (!vehicle?.id || this.isSavingVehicle) return;
+    this.vehicleValidationError = this.validateSubmission(vehicle);
+    if (this.vehicleValidationError) return;
+    this.isSavingVehicle = true;
+    this.syncVehicleUpdateToBackend(vehicle);
+  }
+
   openChangeModelView(v: DriverVehicle | null): void {
-    if (!v) return;
+    if (!v || this.vehicleLocked(v)) return;
+    this.vehicleValidationError = '';
     this.selectedVehicle = v;
     this.isEditingSelectedVehicle = true;
     Object.assign(this.newVehicle, v);
@@ -894,39 +939,28 @@ export class ProfileComponent implements OnInit {
         this.isFetchingVahan = false;
         if (res && res.success && res.data) {
           const d = res.data;
-          v.mfgYear = d.mfgYear || v.mfgYear || '2023';
-          v.machineClass = d.machineClass || v.machineClass || (cleanReg.startsWith('TN') ? 'Commercial Vehicle' : 'Earth Moving');
+          v.mfgYear = d.mfgYear || v.mfgYear || '';
+          v.machineClass = d.machineClass || v.machineClass || '';
           v.chassisVin = d.chassisVin || v.chassisVin || '';
           v.engineSerial = d.engineSerial || v.engineSerial || '';
-          v.powertrain = d.powertrain || v.powertrain || 'DIESEL';
+          v.powertrain = d.powertrain || v.powertrain || '';
           v.isVahanSynced = true;
           v.fetchMode = 'AUTO_VAHAN';
           this.vahanFetchMessage = '✓ VAHAN details synced successfully!';
           setTimeout(() => this.vahanFetchMessage = '', 4000);
         } else {
-          this.simulateVahanFallback(v, cleanReg);
+          this.lookupUnavailable();
         }
       },
       error: () => {
         this.isFetchingVahan = false;
-        this.simulateVahanFallback(v, cleanReg);
+        this.lookupUnavailable();
       }
     });
   }
 
-  private simulateVahanFallback(v: DriverVehicle, cleanReg: string): void {
-    v.isVahanSynced = true;
-    v.fetchMode = 'AUTO_VAHAN';
-    v.mfgYear = v.mfgYear || '2023';
-    v.machineClass = v.machineClass || (cleanReg.startsWith('TN') ? 'Commercial Vehicle' : 'Earth Moving');
-    if (!v.chassisVin) {
-      v.chassisVin = 'MA1PB45JC9L' + Math.floor(100000 + Math.random() * 900000);
-    }
-    if (!v.engineSerial) {
-      v.engineSerial = '4H' + Math.floor(10000000 + Math.random() * 90000000);
-    }
-    this.vahanFetchMessage = '✓ VAHAN details fetched successfully!';
-    setTimeout(() => this.vahanFetchMessage = '', 4000);
+  private lookupUnavailable(): void {
+    this.vehicleValidationError = 'VAHAN lookup unavailable. Enter the details from your RC.';
   }
 
   private sanitizeVehicleForStorage(item: any): any {
@@ -1092,7 +1126,7 @@ export class ProfileComponent implements OnInit {
   hasUploadedPhotos(vehicle: DriverVehicle | null): boolean {
     if (!vehicle || !vehicle.documents || !vehicle.documents.photos) return false;
     const p = vehicle.documents.photos;
-    return !!(p.front || p.side || p.rear || p.cabin || p.engineSerialPlate);
+    return !!p.front;
   }
 
   getUploadedPhotosCount(vehicle: DriverVehicle | null): number {
@@ -1108,6 +1142,7 @@ export class ProfileComponent implements OnInit {
   }
 
   reuploadDocument(docType: 'rc' | 'insurance' | 'photos'): void {
+    if (this.vehicleLocked(this.selectedVehicle)) return;
     this.isEditingSelectedVehicle = true;
     if (docType === 'rc') {
       this.rcForm.regNumber = this.selectedVehicle?.regNumber || '';
@@ -1115,6 +1150,8 @@ export class ProfileComponent implements OnInit {
       this.rcForm.backPreview = this.selectedVehicle?.documents?.rcBack?.url || '';
       this.navigateTo('UPLOAD_VEHICLE_RC');
     } else if (docType === 'insurance') {
+      this.insuranceForm.policyNumber = this.selectedVehicle?.documents?.insurance?.policyNumber || '';
+      this.insuranceForm.providerName = this.selectedVehicle?.documents?.insurance?.provider || '';
       this.insuranceForm.previewUrl = this.selectedVehicle?.documents?.insurance?.url || '';
       this.navigateTo('UPLOAD_VEHICLE_INSURANCE');
     } else if (docType === 'photos') {
@@ -1128,6 +1165,7 @@ export class ProfileComponent implements OnInit {
   }
 
   openVehicleDocumentUpload(type: 'RC' | 'INSURANCE' | 'AGREEMENT' | 'PHOTOS'): void {
+    if (this.vehicleLocked(this.selectedVehicle)) return;
     if (!this.selectedVehicle) {
       this.isEditingSelectedVehicle = false;
     }
@@ -1157,7 +1195,8 @@ export class ProfileComponent implements OnInit {
     this.isEditingSelectedVehicle = false;
     this.vehicleValidationError = '';
     this.loadVehicleMasterCatalog();
-    this.newVehicle = {} as any;
+    this.selectedVehicle = null;
+    this.newVehicle = { vehicleDescription: '', regNumber: '', documents: { photos: {} }, isActive: false, status: 'DRAFT' } as DriverVehicle;
 
     this.rcForm = { regNumber: '', frontName: '', frontPreview: '', backName: '', backPreview: '' };
     this.insuranceForm = { policyNumber: '', providerName: '', fileName: '', previewUrl: '' };
@@ -1175,10 +1214,15 @@ export class ProfileComponent implements OnInit {
   }
 
   onVehicleDocCaptured(file: File): void {
-    const reader = new FileReader();
-    reader.onload = (e: any) => {
-      const url = e.target.result;
-      const slot = this.activeVehicleUploadSlot;
+    const slot = this.activeVehicleUploadSlot;
+    this.activeVehicleUploadSlot = '';
+    this.showPhotoModal = false;
+    const driverId = this.driverProfile?.id;
+    if (!driverId) { alert('Please load your driver profile first.'); return; }
+    this.documentService.uploadDocument(file,slot,'DRIVER',driverId).subscribe({
+      next: res => {
+      if (!res?.data?.id) { alert('Document upload failed'); return; }
+      const url = this.documentService.downloadUrl(res.data.id);
 
       if (slot === 'RC_FRONT') {
         this.rcForm.frontName = file.name;
@@ -1203,13 +1247,9 @@ export class ProfileComponent implements OnInit {
       } else if (slot === 'PHOTO_ENGINE') {
         this.photosForm.engineSerial = url;
       }
-    };
-    reader.readAsDataURL(file);
-
-    // Upload to backend document service
-    const driverId = this.driverProfile?.id || 1;
-    this.documentService.uploadDocument(file, this.activeVehicleUploadSlot || 'VEHICLE_DOC', 'DRIVER', driverId).subscribe();
-    this.showPhotoModal = false;
+      },
+      error: ()=> alert('Document upload failed. Please retry.')
+    });
   }
 
   saveRcDocument(): void {
@@ -1234,14 +1274,11 @@ export class ProfileComponent implements OnInit {
     }
     if (this.selectedVehicle) {
       if (!this.selectedVehicle.documents) this.selectedVehicle.documents = {};
+      this.selectedVehicle.regNumber = this.rcForm.regNumber;
       this.selectedVehicle.documents.rcFront = docObj.rcFront;
       this.selectedVehicle.documents.rcBack = docObj.rcBack;
-      if (this.isEditingSelectedVehicle) {
-        this.selectedVehicle.status = 'Under Review';
-        this.selectedVehicle.rejectionReason = undefined;
-        this.syncVehicleUpdateToBackend(this.selectedVehicle);
-        this.notifyAdminForReverification(this.selectedVehicle);
-      }
+      this.selectedVehicle.status = 'DRAFT';
+      this.vehicleValidationError = '';
     }
     this.goBackFromDocUpload();
   }
@@ -1260,12 +1297,8 @@ export class ProfileComponent implements OnInit {
     if (this.selectedVehicle) {
       if (!this.selectedVehicle.documents) this.selectedVehicle.documents = {};
       this.selectedVehicle.documents.insurance = insObj;
-      if (this.isEditingSelectedVehicle) {
-        this.selectedVehicle.status = 'Under Review';
-        this.selectedVehicle.rejectionReason = undefined;
-        this.syncVehicleUpdateToBackend(this.selectedVehicle);
-        this.notifyAdminForReverification(this.selectedVehicle);
-      }
+      this.selectedVehicle.status = 'DRAFT';
+      this.vehicleValidationError = '';
     }
     this.goBackFromDocUpload();
   }
@@ -1284,12 +1317,8 @@ export class ProfileComponent implements OnInit {
     if (this.selectedVehicle) {
       if (!this.selectedVehicle.documents) this.selectedVehicle.documents = {};
       this.selectedVehicle.documents.agreement = agrObj;
-      if (this.isEditingSelectedVehicle) {
-        this.selectedVehicle.status = 'Under Review';
-        this.selectedVehicle.rejectionReason = undefined;
-        this.syncVehicleUpdateToBackend(this.selectedVehicle);
-        this.notifyAdminForReverification(this.selectedVehicle);
-      }
+      this.selectedVehicle.status = 'DRAFT';
+      this.vehicleValidationError = '';
     }
     this.goBackFromDocUpload();
   }
@@ -1308,12 +1337,8 @@ export class ProfileComponent implements OnInit {
     if (this.selectedVehicle) {
       if (!this.selectedVehicle.documents) this.selectedVehicle.documents = {};
       this.selectedVehicle.documents.photos = photosObj;
-      if (this.isEditingSelectedVehicle) {
-        this.selectedVehicle.status = 'Under Review';
-        this.selectedVehicle.rejectionReason = undefined;
-        this.syncVehicleUpdateToBackend(this.selectedVehicle);
-        this.notifyAdminForReverification(this.selectedVehicle);
-      }
+      this.selectedVehicle.status = 'DRAFT';
+      this.vehicleValidationError = '';
     }
     this.goBackFromDocUpload();
   }
@@ -1338,20 +1363,9 @@ export class ProfileComponent implements OnInit {
     }
   }
 
-  submitVehicleForReverification(): void {
-    if (!this.selectedVehicle) return;
-
-    this.selectedVehicle.status = 'Under Review';
-    this.selectedVehicle.rejectionReason = undefined;
-
-    this.syncVehicleUpdateToBackend(this.selectedVehicle);
-    this.notifyAdminForReverification(this.selectedVehicle);
-
-    this.navigateTo('VEHICLE_SUBMITTED');
-  }
 
   syncVehicleUpdateToBackend(vehicle: DriverVehicle): void {
-    if (!vehicle || !vehicle.id || !this.http) return;
+    if (!vehicle || !vehicle.id || !this.http || this.vehicleLocked(vehicle)) return;
     const body = {
       vehicleTypeId: vehicle.vehicleTypeId,
       vehicleModelId: vehicle.vehicleModelId,
@@ -1369,6 +1383,8 @@ export class ProfileComponent implements OnInit {
       vehicleDescription: vehicle.vehicleDescription,
       rcFrontUrl: vehicle.documents?.rcFront?.url || '',
       rcBackUrl: vehicle.documents?.rcBack?.url || '',
+      insurancePolicyNumber: vehicle.documents?.insurance?.policyNumber?.trim(),
+      insuranceProvider: vehicle.documents?.insurance?.provider?.trim(),
       insuranceUrl: vehicle.documents?.insurance?.url || '',
       frontPhotoUrl: vehicle.documents?.photos?.front || '',
       sidePhotoUrl: vehicle.documents?.photos?.side || '',
@@ -1379,8 +1395,21 @@ export class ProfileComponent implements OnInit {
       rejectionReason: null
     };
     this.http.put<any>(`${environment.serverApi}/api/v1/vehicles/${vehicle.id}`, body).subscribe({
-      next: () => this.savePersistentVehicles(),
-      error: () => this.savePersistentVehicles()
+      next: res => {
+        this.isSavingVehicle = false;
+        if (!res?.success || res.data?.status !== 'UNDER_REVIEW') {
+          this.vehicleValidationError = 'Vehicle was not submitted. Check the details and documents.';
+          return;
+        }
+        Object.assign(vehicle, res.data, { status: 'Under Review', isActive: false });
+        this.driverService.clearAccess();
+        this.savePersistentVehicles();
+        this.notifyAdminForReverification(vehicle);
+      },
+      error: err => {
+        this.isSavingVehicle = false;
+        this.vehicleValidationError = err.error?.message || 'Submission failed. Please try again.';
+      }
     });
   }
 
@@ -1389,44 +1418,29 @@ export class ProfileComponent implements OnInit {
 
     this.vehicleValidationError = '';
 
-    if (!this.newVehicle.regNumber || !this.newVehicle.regNumber.trim()) {
-      this.vehicleValidationError = 'Registration Number is required.';
-      return;
-    }
-    if (!this.newVehicle.machineClass || !this.newVehicle.machineClass.trim()) {
-      this.vehicleValidationError = 'Machine Class is required.';
-      return;
-    }
-    if (!this.newVehicle.chassisVin || !this.newVehicle.chassisVin.trim()) {
-      this.vehicleValidationError = 'Chassis / VIN Number is required.';
-      return;
-    }
-
+    this.vehicleValidationError = this.validateSubmission(this.newVehicle);
+    if (this.vehicleValidationError) return;
     this.isSubmittingVehicle = true;
 
-    this.newVehicle.status = 'Under Review';
-    this.newVehicle.submittedOn = new Date().toLocaleDateString();
+    this.newVehicle.status = 'DRAFT';
 
-    // Check if this is the first vehicle, if so make it active
-    if (this.vehiclesList.length === 0) {
-      this.newVehicle.isActive = true;
-    }
+    this.newVehicle.isActive = false;
 
     // Save new vehicle to backend database
     const user = this.authService.currentUser();
-    const userId = user?.id || this.driverProfile?.userId || 3;
-    const driverName = this.driverProfile?.fullName || this.editForm.fullName || 'Driver Partner';
-    const driverPhone = this.driverProfile?.phone || this.editForm.phone || '7074953565';
+    const userId = this.driverProfile?.userId || user?.id;
+    const driverName = this.driverProfile?.fullName || this.editForm.fullName;
+    const driverPhone = this.driverProfile?.phone || this.editForm.phone;
 
     // Find if we are updating an existing vehicle (e.g. placeholder with blank regNumber or selected vehicle)
-    const existingBlank = this.vehiclesList.find(v => (!v.regNumber || !v.regNumber.trim()) && v.id);
+    const existingBlank = this.vehiclesList.find(v => !this.vehicleLocked(v) && (!v.regNumber || !v.regNumber.trim()) && v.id);
     const targetVehicleId = (this.newVehicle.id && typeof this.newVehicle.id === 'number' && this.newVehicle.id < 1000000000)
       ? this.newVehicle.id
       : (existingBlank?.id || (this.isEditingSelectedVehicle && this.selectedVehicle?.id ? this.selectedVehicle.id : null));
 
     const vehicleDbPayload = {
       userId: userId,
-      driverId: this.driverProfile?.id || 1,
+      driverId: this.driverProfile?.id,
       vehicleTypeId: this.newVehicle.vehicleTypeId,
       vehicleModelId: this.newVehicle.vehicleModelId,
       vehicleSubModelId: this.newVehicle.vehicleSubModelId,
@@ -1442,7 +1456,7 @@ export class ProfileComponent implements OnInit {
       engineSerial: this.newVehicle.engineSerial,
       powertrain: this.newVehicle.powertrain,
       status: 'UNDER_REVIEW',
-      isActive: true,
+      isActive: false,
       fetchMode: this.newVehicle.fetchMode,
       submittedOn: new Date().toLocaleDateString(),
       vehicleDescription: this.newVehicle.vehicleDescription,
@@ -1450,6 +1464,8 @@ export class ProfileComponent implements OnInit {
       driverPhone: driverPhone,
       rcFrontUrl: this.newVehicle.documents?.rcFront?.url || '',
       rcBackUrl: this.newVehicle.documents?.rcBack?.url || '',
+      insurancePolicyNumber: this.newVehicle.documents?.insurance?.policyNumber?.trim(),
+      insuranceProvider: this.newVehicle.documents?.insurance?.provider?.trim(),
       insuranceUrl: this.newVehicle.documents?.insurance?.url || '',
       frontPhotoUrl: this.newVehicle.documents?.photos?.front || '',
       sidePhotoUrl: this.newVehicle.documents?.photos?.side || '',
@@ -1466,8 +1482,14 @@ export class ProfileComponent implements OnInit {
       next: (res) => {
         this.isSubmittingVehicle = false;
         const savedData = res?.data;
-        const savedId = savedData?.id || targetVehicleId || Date.now();
+        if (!savedData?.id || savedData.status !== 'UNDER_REVIEW') {
+          this.vehicleValidationError = 'Vehicle not submitted. Check the registration and documents.';
+          return;
+        }
+        this.driverService.clearAccess();
+        const savedId = savedData.id;
         this.newVehicle.id = savedId;
+        this.newVehicle.submittedOn = savedData.submittedOn;
         this.newVehicle.status = 'Under Review';
 
         // Update in-memory list: update existing if present, else prepend
@@ -1625,7 +1647,8 @@ export class ProfileComponent implements OnInit {
   }
 
   loadBackendDocuments(): void {
-    const driverId = this.driverProfile?.id || 1;
+    const driverId = this.driverProfile?.id;
+    if (!driverId) return;
     this.documentService.getDocumentsForEntity('DRIVER', driverId).subscribe({
       next: (res) => {
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
@@ -1676,6 +1699,9 @@ export class ProfileComponent implements OnInit {
     }
   }
 
+  private documentReturn?: { view: ProfileSubView; top: number };
+  private scrollFrame = 0;
+
   navigateTo(view: ProfileSubView): void {
     if (view === 'TERMS') {
       this.router.navigate(['/terms']);
@@ -1689,37 +1715,36 @@ export class ProfileComponent implements OnInit {
       this.openLanguageModal();
       return;
     }
+    const vehicleForm = this.currentView === 'ADD_VEHICLE_FORM' || this.currentView === 'VEHICLE_DETAILS';
+    if (vehicleForm && view.startsWith('UPLOAD_VEHICLE_')) {
+      const anchor = document.querySelector('.profile-content .eq-doc-row');
+      if (anchor) this.documentReturn = { view: this.currentView, top: anchor.getBoundingClientRect().top };
+    }
     this.currentView = view;
     if (view === 'MY_VEHICLES' || view === 'MAIN') {
       this.loadPersistentVehicles();
     }
-    this.scrollToTop();
-  }
-
-  scrollToTop(): void {
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as any });
-      if (document.body) document.body.scrollTop = 0;
-      if (document.documentElement) document.documentElement.scrollTop = 0;
-      const scrollables = document.querySelectorAll('.profile-container, .main-content, .app-container, main, html, body');
-      scrollables.forEach(el => {
-        if (el) el.scrollTop = 0;
-      });
-      setTimeout(() => {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as any });
-        if (document.body) document.body.scrollTop = 0;
-        if (document.documentElement) document.documentElement.scrollTop = 0;
-        scrollables.forEach(el => {
-          if (el) el.scrollTop = 0;
-        });
-      }, 0);
-      setTimeout(() => {
-        window.scrollTo(0, 0);
-        scrollables.forEach(el => {
-          if (el) el.scrollTop = 0;
-        });
-      }, 50);
-    }
+    if (typeof window === 'undefined') return;
+    const restore = this.documentReturn?.view === view ? this.documentReturn : undefined;
+    if (!view.startsWith('UPLOAD_VEHICLE_')) this.documentReturn = undefined;
+    cancelAnimationFrame(this.scrollFrame);
+    this.scrollFrame = requestAnimationFrame(() => {
+      const anchor = document.querySelector('.profile-content .eq-doc-row');
+      if (restore && anchor) {
+        let parent = anchor.parentElement;
+        while (parent) {
+          if (parent.scrollHeight > parent.clientHeight && /auto|scroll/.test(getComputedStyle(parent).overflowY)) {
+            parent.scrollTop += anchor.getBoundingClientRect().top - restore.top;
+            return;
+          }
+          parent = parent.parentElement;
+        }
+        window.scrollBy(0, anchor.getBoundingClientRect().top - restore.top);
+        return;
+      }
+      window.scrollTo(0, 0);
+      document.querySelectorAll('body, .profile-container, .main-content, .app-container, main').forEach(el => el.scrollTop = 0);
+    });
   }
 
   pendingProfilePhotoFile: File | null = null;
@@ -1736,17 +1761,15 @@ export class ProfileComponent implements OnInit {
     const file = event?.target?.files?.[0];
     if (!file) return;
     this.pendingProfilePhotoFile = file;
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.pendingProfilePhotoPreview = reader.result as string;
-    };
-    reader.readAsDataURL(file);
+    if (this.pendingProfilePhotoPreview) URL.revokeObjectURL(this.pendingProfilePhotoPreview);
+    this.pendingProfilePhotoPreview = URL.createObjectURL(file);
   }
 
   submitProfilePhoto(): void {
     if (!this.pendingProfilePhotoFile || this.isUploadingProfilePhoto) return;
+    const driverId = this.driverProfile?.id;
+    if (!driverId) { alert('Please load your driver profile first.'); return; }
     this.isUploadingProfilePhoto = true;
-    const driverId = this.driverProfile?.id || 1;
     this.documentService.uploadDocument(this.pendingProfilePhotoFile, 'PHOTO', 'DRIVER', driverId).subscribe({
       next: (res) => {
         this.isUploadingProfilePhoto = false;
@@ -1905,8 +1928,7 @@ export class ProfileComponent implements OnInit {
       this.emailError = 'Email address is required.';
       return false;
     }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!validEmail(email)) {
       this.emailError = 'Please enter a valid email address (e.g., name@example.com).';
       return false;
     }
@@ -1915,6 +1937,7 @@ export class ProfileComponent implements OnInit {
   }
 
   onSaveProfile(): void {
+    this.editForm.email = (this.editForm.email || '').trim();
     this.profileFormError = '';
     if (!this.validateEmail()) {
       return;
@@ -2004,20 +2027,19 @@ export class ProfileComponent implements OnInit {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (e: any) => {
-      if (side === 'front') {
-        this.uploadedFrontFile = file;
-        this.frontPreviewUrl = e.target.result;
-      } else {
-        this.uploadedBackFile = file;
-        this.backPreviewUrl = e.target.result;
-      }
-    };
-    reader.readAsDataURL(file);
+    this.removeFile(side);
+    if (side === 'front') {
+      this.uploadedFrontFile = file;
+      this.frontPreviewUrl = URL.createObjectURL(file);
+    } else {
+      this.uploadedBackFile = file;
+      this.backPreviewUrl = URL.createObjectURL(file);
+    }
   }
 
   removeFile(side: 'front' | 'back'): void {
+    const preview = side === 'front' ? this.frontPreviewUrl : this.backPreviewUrl;
+    if (preview) URL.revokeObjectURL(preview);
     if (side === 'front') {
       this.uploadedFrontFile = null;
       this.frontPreviewUrl = '';
@@ -2029,36 +2051,25 @@ export class ProfileComponent implements OnInit {
 
   onSubmitDocument(): void {
     if (!this.selectedDocItem) return;
-    const fileToUpload = this.uploadedFrontFile || this.uploadedBackFile;
-    const driverId = this.driverProfile?.id || 1;
-
-    if (fileToUpload) {
-      this.documentService.uploadDocument(fileToUpload, this.selectedDocItem.docTypeKey, 'DRIVER', driverId).subscribe({
-        next: (res) => {
-          if (res.success && res.data) {
-            this.selectedDocItem!.status = 'UNDER_REVIEW';
-            this.selectedDocItem!.submittedOn = new Date().toLocaleDateString();
-            this.selectedDocItem!.fileName = res.data.fileName;
-            this.selectedDocItem!.fileUrl = this.documentService.downloadUrl(res.data.id);
-            this.selectedDocItem!.docNumber = this.uploadDocNumber || this.selectedDocItem!.docNumber || 'DOC-' + res.data.id;
-            this.navigateTo('DOCUMENT_DETAIL');
-          }
-        },
-        error: () => {
-          this.selectedDocItem!.status = 'UNDER_REVIEW';
-          this.selectedDocItem!.submittedOn = new Date().toLocaleDateString();
-          this.selectedDocItem!.fileName = fileToUpload.name;
-          if (this.frontPreviewUrl) {
-            this.selectedDocItem!.fileUrl = this.frontPreviewUrl;
-          }
-          this.navigateTo('DOCUMENT_DETAIL');
-        }
-      });
-    } else {
-      this.selectedDocItem.status = 'UNDER_REVIEW';
-      this.selectedDocItem.submittedOn = new Date().toLocaleDateString();
-      this.navigateTo('DOCUMENT_DETAIL');
-    }
+    const driverId = this.driverProfile?.id;
+    const doc = this.selectedDocItem;
+    const files = [this.uploadedFrontFile,this.uploadedBackFile].filter((file):file is File=>!!file);
+    if (!driverId || !files.length) { alert('Please load your profile and select a document.'); return; }
+    forkJoin(files.map(file=>this.documentService.uploadDocument(file, doc.docTypeKey, 'DRIVER',driverId))).subscribe({
+      next: responses => {
+        if (responses.some(res=>!res?.data?.id)) { alert('Upload failed. Please retry.'); return; }
+        const saved = responses[0].data;
+        doc.status = 'UNDER_REVIEW';
+        doc.submittedOn = new Date().toLocaleDateString();
+        doc.fileName = saved.fileName;
+        doc.fileUrl = this.documentService.downloadUrl(saved.id);
+        doc.docNumber = this.uploadDocNumber || doc.docNumber || 'DOC-' + saved.id;
+        this.removeFile('front');
+        this.removeFile('back');
+        this.navigateTo('DOCUMENT_DETAIL');
+      },
+      error:()=>alert('Upload failed. Please retry.')
+    });
   }
 
   onViewUploadedFile(doc: DocumentItem): void {
@@ -2078,7 +2089,8 @@ export class ProfileComponent implements OnInit {
       return;
     }
 
-    const driverId = this.driverProfile?.id || 1;
+    const driverId = this.driverProfile?.id;
+    if (!driverId) return;
     this.documentService.uploadDocument(file, 'PHOTO', 'DRIVER', driverId).subscribe({
       next: (res) => {
         if (res.success && res.data) {

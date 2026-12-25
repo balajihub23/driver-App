@@ -1,3 +1,4 @@
+import { validEmail } from '../../core/email-validation';
 import { Component, Input, Output, EventEmitter, inject, OnInit, HostListener, ElementRef, PLATFORM_ID } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -220,7 +221,7 @@ export class OnboardingComponent implements OnInit {
         m.subModels.forEach(sm => {
           list.push({
             id: `sub_${sm.id}`,
-            modelId: m.id, subModelId: sm.id,
+            modelId: m.id, subModelId: sm.id, iconUrl: sm.iconUrl || m.iconUrl,
             name: sm.name,
             sub: m.name,
             specs: `${sm.description || m.name}${sm.horsePower ? ' • ' + sm.horsePower : ''}`
@@ -229,10 +230,10 @@ export class OnboardingComponent implements OnInit {
       } else {
         list.push({
           id: `mod_${m.id}`,
-          modelId: m.id,
+          modelId: m.id, iconUrl: m.iconUrl,
           name: m.name,
           sub: m.name,
-          specs: m.seatCount ? m.seatCount + " seats" : m.description || m.name
+          specs: /^\d+-\d+ seats$/.test(m.description || "") ? m.description : m.seatCount ? m.seatCount + " seats" : m.description || m.name
         });
       }
     });
@@ -242,7 +243,7 @@ export class OnboardingComponent implements OnInit {
     }
     if (tabsSet.size > 0) {
       this.machinerySubTabs = Array.from(tabsSet);
-      this.activeMachineryTab = this.machinerySubTabs[0];
+      this.chooseModelGroup(this.machinerySubTabs[0]);
     }
   }
 
@@ -251,6 +252,11 @@ export class OnboardingComponent implements OnInit {
     if (!machineryType || !machineryType.models) return;
 
     this.buildMachineryModelsFromType(machineryType);
+  }
+
+  chooseModelGroup(tab: string): void {
+    this.activeMachineryTab = tab;
+    this.selectedModel = this.filteredMachineryModels[0];
   }
 
   get filteredMachineryModels(): any[] {
@@ -395,7 +401,12 @@ export class OnboardingComponent implements OnInit {
     });
   }
 
+  emailInvalid = false;
+
   onProfileFormNext(): void {
+    this.formData.email = (this.formData.email || '').trim();
+    this.emailInvalid = !!this.formData.email && !validEmail(this.formData.email);
+    if (this.emailInvalid) return;
     const roleFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('selectedRole') : 'DRIVER';
     const opTypeFromStorage = isPlatformBrowser(this.platformId) ? localStorage.getItem('operationType') : 'OWN';
 
@@ -549,12 +560,16 @@ export class OnboardingComponent implements OnInit {
 
   onFileCaptured(file: File): void {
     if (this.activeDocType) {
-      this.uploadedDocs[this.activeDocType] = true;
+      const slot = this.activeDocType;
+      this.uploadedDocs[slot] = false;
       this.docValidationError = '';
       const targetId = this.createdDriverId || 0;
-      this.documentService.uploadDocument(file, this.activeDocType, 'DRIVER', targetId).subscribe({
-        next: () => {},
-        error: () => {}
+      this.documentService.uploadDocument(file,slot,'DRIVER',targetId).subscribe({
+        next: res => {
+          this.uploadedDocs[slot] = !!(res.success && res.data?.id);
+          if (!this.uploadedDocs[slot]) this.docValidationError = 'Upload failed. Please retry.';
+        },
+        error: () => this.docValidationError = 'Upload failed. Please retry.'
       });
     }
   }

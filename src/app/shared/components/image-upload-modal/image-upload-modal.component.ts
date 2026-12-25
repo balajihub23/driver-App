@@ -52,9 +52,9 @@ export class ImageUploadModalComponent implements OnDestroy {
     this.activeMode = 'SELECT';
   }
 
-  takePhoto(): void {
+  async takePhoto(): Promise<void> {
     if (this.videoElement) {
-      const file = this.cameraService.capturePhoto(this.videoElement.nativeElement, 'document_camera_snap.jpg');
+      const file = await this.cameraService.capturePhoto(this.videoElement.nativeElement, 'document_camera_snap.jpg');
       if (file) {
         this.selectedFile = file;
         this.cameraService.stopCamera(this.videoElement.nativeElement);

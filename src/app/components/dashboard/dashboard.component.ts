@@ -98,7 +98,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   selectedService: 'ALL' | 'CAB' | 'BIKE' | 'EQUIPMENT' = 'EQUIPMENT';
 
   isApproved: boolean = false;
-  isPendingVerification: boolean = false;
+  isPendingVerification: boolean = true;
   isLocationOff: boolean = false;
   isDetectingLocation: boolean = false;
   private userHasToggled: boolean = false;
@@ -140,7 +140,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.detectCurrentLocation();
     this.loadProfile();
-    this.checkVehicleStatus();
     this.loadEarnings();
     this.loadJobs();
     this.initWebSocketOffers();
@@ -223,7 +222,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   loadProfile(): void {
-    this.driverService.getProfile().subscribe({
+    this.driverService.accessProfile().subscribe({
       next: (res) => {
         const profile = (res && res.success && res.data) ? res.data : (res && res.phone ? res : null);
         if (profile) {
@@ -232,10 +231,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
             this.currentLocation = profile.city;
           }
           const status = (profile.status || '').toUpperCase();
-          this.isPendingVerification = (status === 'PENDING_VERIFICATION' || status === 'DRAFT');
+          this.isPendingVerification = profile.workEligible !== true;
           this.isApproved = !this.isPendingVerification && status !== 'SUSPENDED' && status !== 'REJECTED';
           if (!this.userHasToggled) {
-            this.isOnline = profile.isOnline ?? profile.online ?? (profile.availabilityStatus === 'ONLINE');
+            this.isOnline = this.isApproved && (profile.isOnline ?? profile.online ?? (profile.availabilityStatus === 'ONLINE'));
             localStorage.setItem('driver_is_online', String(this.isOnline));
           }
 
@@ -255,13 +254,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
         } else {
           this.driverProfile = null;
           this.isApproved = false;
-          this.isPendingVerification = false;
+          this.isPendingVerification = true;
         }
       },
       error: () => {
         this.driverProfile = null;
         this.isApproved = false;
-        this.isPendingVerification = false;
+        this.isPendingVerification = true;
       }
     });
   }
@@ -348,7 +347,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   onToggleOnlineStatus(online: boolean): void {
     this.userHasToggled = true;
-    if (this.isPendingVerification && online) {
+    if (!this.isApproved || this.isPendingVerification) {
       this.isOnline = false;
       this.showVerificationModal = true;
       return;
@@ -519,78 +518,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   checkVehicleStatus(): void {
-    if (typeof window !== 'undefined') {
-      if (localStorage.getItem('driver_vehicle_completed') === 'true') {
-        this.hasCompletedVehicleDetails = true;
-      }
-    }
-
-    const token = this.authService.getAccessToken();
-    const driverId = this.driverProfile?.id;
-    const url = token 
-      ? `${environment.serverApi}/api/v1/vehicles/me`
-      : (driverId ? `${environment.serverApi}/api/v1/vehicles/driver/${driverId}` : null);
-
-    if (!url) {
-      this.checkLocalVehicleFallback();
-      return;
-    }
-
-    this.http.get<any>(url).subscribe({
-      next: (res) => {
-        const list = res?.data;
-        if (Array.isArray(list) && list.length > 0) {
-          const hasFilled = list.some((v: any) => v.regNumber && v.regNumber.trim().length > 0 && !v.regNumber.startsWith('TN00TEMP') && !v.regNumber.startsWith('TN-XX-TEMP'));
-          this.hasCompletedVehicleDetails = hasFilled;
-          if (hasFilled && typeof window !== 'undefined') {
-            localStorage.setItem('driver_vehicle_completed', 'true');
-          }
-        } else if (driverId && !url.includes('/driver/')) {
-          this.http.get<any>(`${environment.serverApi}/api/v1/vehicles/driver/${driverId}`).subscribe({
-            next: (dRes) => {
-              const dList = dRes?.data;
-              if (Array.isArray(dList) && dList.length > 0) {
-                const hasFilled = dList.some((v: any) => v.regNumber && v.regNumber.trim().length > 0 && !v.regNumber.startsWith('TN00TEMP') && !v.regNumber.startsWith('TN-XX-TEMP'));
-                this.hasCompletedVehicleDetails = hasFilled;
-                if (hasFilled && typeof window !== 'undefined') {
-                  localStorage.setItem('driver_vehicle_completed', 'true');
-                }
-              } else {
-                this.checkLocalVehicleFallback();
-              }
-            },
-            error: () => this.checkLocalVehicleFallback()
-          });
-        } else {
-          this.checkLocalVehicleFallback();
-        }
+    if (!this.authService.getAccessToken()) return;
+    this.http.get<any>(environment.serverApi + '/api/v1/vehicles/me').subscribe({
+      next: res => {
+        this.hasCompletedVehicleDetails = Array.isArray(res?.data) && res.data.some((v: any) =>
+          ['APPROVED','ACTIVE'].includes(v.status?.toUpperCase()) ||
+          (['UNDER_REVIEW','PENDING_VERIFICATION','UNDER REVIEW'].includes(v.status?.toUpperCase()) &&
+            [v.regNumber, v.machineClass, v.chassisVin, v.rcFrontUrl, v.rcBackUrl, v.insuranceUrl, v.frontPhotoUrl]
+              .every(value => value?.trim())));
       },
-      error: () => this.checkLocalVehicleFallback()
+      error: () => { this.hasCompletedVehicleDetails = false; }
     });
-  }
-
-  private checkLocalVehicleFallback(): void {
-    if (typeof window !== 'undefined') {
-      if (localStorage.getItem('driver_vehicle_completed') === 'true') {
-        this.hasCompletedVehicleDetails = true;
-        return;
-      }
-      try {
-        const cached = localStorage.getItem('rentron_driver_vehicles') || localStorage.getItem('rentron_shared_vehicles');
-        if (cached) {
-          const arr = JSON.parse(cached);
-          if (Array.isArray(arr) && arr.length > 0) {
-            const hasFilled = arr.some((v: any) => v.regNumber && v.regNumber.trim().length > 0 && !v.regNumber.startsWith('TN00TEMP') && !v.regNumber.startsWith('TN-XX-TEMP'));
-            this.hasCompletedVehicleDetails = hasFilled;
-            if (hasFilled) {
-              localStorage.setItem('driver_vehicle_completed', 'true');
-            }
-            return;
-          }
-        }
-      } catch (e) {}
-    }
-    this.hasCompletedVehicleDetails = false;
   }
 
   ngOnDestroy(): void {

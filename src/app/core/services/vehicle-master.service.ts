@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { map, catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 
 export interface VehicleType {
@@ -87,6 +87,15 @@ export class VehicleMasterService {
 
   getCatalog(): Observable<ApiResponse<VehicleType[]>> {
     return this.http.get<ApiResponse<VehicleType[]>>(`${this.baseUrl}/catalog`).pipe(
+      map(res=>{
+        const resolve = (item:any) => {
+          if (item.iconUrl?.startsWith('/uploads/')) item.iconUrl = environment.serverApi + item.iconUrl;
+          item.models?.forEach(resolve);
+          item.subModels?.forEach(resolve);
+        };
+        res.data?.forEach(resolve);
+        return res;
+      }),
       catchError(err => {
         console.warn('Backend GET vehicle catalog failed:', err);
         return of({ success: false, message: 'Failed to load vehicle catalog', data: [] });

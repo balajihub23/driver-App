@@ -361,10 +361,12 @@ export class SupportComponent implements OnInit, OnDestroy {
             attachmentUrl = this.documentService.downloadUrl(res.data.id);
             attachmentName = res.data.fileName || attachmentName;
           }
+          if (!attachmentUrl) { this.isSubmitting=false; alert('Upload failed. Please retry.'); return; }
           this.executeCreateTicket(attachmentUrl, attachmentName);
         },
         error: () => {
-          this.executeCreateTicket('', this.newTicket.attachmentFile?.name || '');
+          this.isSubmitting = false;
+          alert('Attachment upload failed. Please retry.');
         }
       });
     } else {
@@ -430,16 +432,17 @@ export class SupportComponent implements OnInit, OnDestroy {
     if (file) {
       this.documentService.uploadDocument(file, 'SUPPORT_CHAT_ATTACHMENT', 'SUPPORT_MESSAGE', this.selectedTicket.id).subscribe({
         next: (res) => {
-          let attachmentUrl = previewUrl;
+          let attachmentUrl = '';
           let attachmentName = fileName;
           if (res && res.success && res.data) {
             attachmentUrl = this.documentService.downloadUrl(res.data.id);
             attachmentName = res.data.fileName || fileName;
           }
+          if (!attachmentUrl) { alert('Attachment upload failed. Please retry.'); return; }
           this.executeSendMessage(text, attachmentUrl, attachmentName);
         },
         error: () => {
-          this.executeSendMessage(text, previewUrl, fileName);
+          alert('Attachment upload failed. Please retry.');
         }
       });
     } else {

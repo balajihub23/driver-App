@@ -1,7 +1,7 @@
 import { Injectable, inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, of, shareReplay } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
@@ -14,6 +14,19 @@ export class DriverService {
   private platformId = inject(PLATFORM_ID);
   private authService = inject(AuthService);
   private readonly baseUrl = environment.serverApi;
+
+  private access?: { account: unknown; expires: number; request: Observable<any> };
+
+  clearAccess(): void { this.access = undefined; }
+
+  accessProfile(): Observable<any> {
+    const account = this.authService.currentUser();
+    if (!this.access || this.access.account !== account || this.access.expires <= Date.now()) {
+      this.access = { account, expires: Date.now() + 15000,
+        request: this.getProfile().pipe(shareReplay(1)) };
+    }
+    return this.access.request;
+  }
 
   getProfile(phone?: string): Observable<any> {
     if (!isPlatformBrowser(this.platformId)) {
